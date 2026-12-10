@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.local
+contracts/artifacts/
+contracts/cache/
+contracts/deployments/localhost.json
+contracts/deployments/hardhat.json
+*.log
+.DS_Store

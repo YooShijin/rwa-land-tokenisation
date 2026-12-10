@@ -1,0 +1,27 @@
+{
+  "name": "rwa-land-tokenisation",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Real world asset tokenisation on Ethereum: land tokens, regulated stablecoin, DvP marketplace and Apache Fineract fiat rails",
+  "engines": {
+    "node": ">=20.6"
+  },
+  "workspaces": [],
+  "scripts": {
+    "compile": "npm run compile -w @rwa/contracts",
+    "test": "npm run test -w @rwa/contracts",
+    "chain": "npm run node -w @rwa/contracts",
+    "deploy": "npm run deploy -w @rwa/contracts",
+    "build": "npm run build -w @rwa/backend && npm run build -w @rwa/platform-web && npm run build -w @rwa/issuer-web",
+    "build:backend": "npm run build -w @rwa/backend",
+    "start:issuer": "npm run start:issuer -w @rwa/backend",
+    "start:platform": "npm run start:platform -w @rwa/backend",
+    "start:fineract-sim": "npm run start -w @rwa/fineract-sim",
+    "stack": "node scripts/stack.js",
+    "simulate": "node scripts/simulate.js",
+    "load-cash": "node scripts/load-cash.js",
+    "demo:record": "node scripts/record-demo.js",
+    "infra:up": "docker compose -f infra/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infra/docker-compose.yml down"
+  }
+}

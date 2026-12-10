@@ -1,0 +1,34 @@
+{
+  "name": "@rwa/backend",
+  "version": "1.0.0",
+  "private": true,
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.24",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.2.12",
+    "@nestjs/core": "^11.2.12",
+    "@nestjs/jwt": "^11.0.2",
+    "@nestjs/platform-express": "^11.2.12",
+    "@nestjs/swagger": "^11.4.8",
+    "bcryptjs": "^2.4.3",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
+    "ethers": "^6.17.0",
+    "mingo": "^6.7.2",
+    "mongodb": "^6.22.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "description": "NestJS services: land tokenisation platform API and stablecoin issuer API",
+  "scripts": {
+    "build": "nest build",
+    "start:platform": "node dist/platform/main.js",
+    "start:issuer": "node dist/issuer/main.js",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

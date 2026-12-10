@@ -8,6 +8,7 @@
   },
   "workspaces": [
     "contracts",
+    "backend",
     "tools/fineract-sim"
   ],
   "scripts": {

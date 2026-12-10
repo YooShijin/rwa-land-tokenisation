@@ -6,7 +6,9 @@
   "engines": {
     "node": ">=20.6"
   },
-  "workspaces": [],
+  "workspaces": [
+    "contracts"
+  ],
   "scripts": {
     "compile": "npm run compile -w @rwa/contracts",
     "test": "npm run test -w @rwa/contracts",

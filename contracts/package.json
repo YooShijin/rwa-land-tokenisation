@@ -1,0 +1,21 @@
+{
+  "name": "@rwa/contracts",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Solidity contracts for land tokenisation, the regulated stablecoin and the DvP marketplace",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "node": "hardhat node"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-chai-matchers": "^2.1.2",
+    "@nomicfoundation/hardhat-ethers": "^3.1.4",
+    "@nomicfoundation/hardhat-network-helpers": "^1.1.2",
+    "@openzeppelin/contracts": "^5.6.1",
+    "chai": "^4.5.0",
+    "ethers": "^6.17.0",
+    "hardhat": "^2.30.0",
+    "solc": "0.8.24"
+  }
+}

@@ -7,7 +7,8 @@
     "node": ">=20.6"
   },
   "workspaces": [
-    "contracts"
+    "contracts",
+    "tools/fineract-sim"
   ],
   "scripts": {
     "compile": "npm run compile -w @rwa/contracts",

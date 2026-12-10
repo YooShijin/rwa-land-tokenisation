@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Core Banking Console (Fineract API simulator)</title>
+<style>
+  body { font-family: "Segoe UI", system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #1d2433; }
+  header { background: #12355b; color: #fff; padding: 16px 28px; }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 4px 0 0; opacity: 0.8; font-size: 13px; }
+  main { padding: 20px 28px; display: grid; gap: 20px; }
+  section { background: #fff; border-radius: 10px; padding: 16px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  h2 { font-size: 15px; margin: 0 0 12px; text-transform: uppercase; letter-spacing: 0.04em; color: #4b5563; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #eceef2; }
+  th { color: #6b7280; font-weight: 600; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pill { background: #e6f4ea; color: #1e7b34; padding: 2px 8px; border-radius: 10px; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Core Banking Console</h1>
+  <p>Fineract compatible simulator. Live view of clients, savings accounts and transfers.</p>
+</header>
+<main>
+  <section><h2>Savings accounts</h2><table id="accounts"></table></section>
+  <section><h2>Recent account transfers</h2><table id="transfers"></table></section>
+</main>
+<script>
+  const fmt = (n) => Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  async function refresh() {
+    const data = await (await fetch("/console/state")).json();
+    document.getElementById("accounts").innerHTML =
+      "<tr><th>Account</th><th>Client</th><th>External id</th><th>Status</th><th class='num'>Balance</th><th class='num'>Transactions</th></tr>" +
+      data.accounts.map((a) => `<tr><td>${esc(a.accountNo)}</td><td>${esc(a.clientName)}</td><td>${esc(a.externalId)}</td><td><span class="pill">${esc(a.status.value)}</span></td><td class="num">${esc(a.currency.code)} ${fmt(a.summary.accountBalance)}</td><td class="num">${a.transactions.length}</td></tr>`).join("");
+    document.getElementById("transfers").innerHTML =
+      "<tr><th>#</th><th>From</th><th>To</th><th class='num'>Amount</th><th>Description</th></tr>" +
+      data.transfers.map((t) => `<tr><td>${esc(t.id)}</td><td>${esc(t.fromAccountId)}</td><td>${esc(t.toAccountId)}</td><td class="num">${fmt(t.transferAmount)}</td><td>${esc(t.transferDescription)}</td></tr>`).join("");
+  }
+  refresh();
+  setInterval(refresh, 2000);
+</script>
+</body>
+</html>

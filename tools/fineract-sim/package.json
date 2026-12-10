@@ -1,0 +1,12 @@
+{
+  "name": "@rwa/fineract-sim",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "express": "^4.22.3"
+  },
+  "description": "Apache Fineract REST API simulator used when Docker or Fineract is not available",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

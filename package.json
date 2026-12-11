@@ -10,6 +10,7 @@
     "contracts",
     "backend",
     "apps/platform-web",
+    "apps/issuer-web",
     "tools/fineract-sim"
   ],
   "scripts": {
@@ -17,7 +18,7 @@
     "test": "npm run test -w @rwa/contracts",
     "chain": "npm run node -w @rwa/contracts",
     "deploy": "npm run deploy -w @rwa/contracts",
-    "build": "npm run build -w @rwa/backend && npm run build -w @rwa/platform-web",
+    "build": "npm run build -w @rwa/backend && npm run build -w @rwa/platform-web && npm run build -w @rwa/issuer-web",
     "build:backend": "npm run build -w @rwa/backend",
     "start:issuer": "npm run start:issuer -w @rwa/backend",
     "start:platform": "npm run start:platform -w @rwa/backend",

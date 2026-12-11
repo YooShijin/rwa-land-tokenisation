@@ -10,18 +10,16 @@ services:
       - mongo-data:/data/db
 
   fineractdb:
-    image: mariadb:11.4
+    image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      MARIADB_ROOT_PASSWORD: mysql
-    ports:
-      - "3306:3306"
+      POSTGRES_USER: root
+      POSTGRES_PASSWORD: postgres
     volumes:
-      - fineractdb-data:/var/lib/mysql
-      - ./mariadb/init:/docker-entrypoint-initdb.d:ro
-      - ./mariadb/conf.d:/etc/mysql/conf.d:ro
+      - fineractdb-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD", "mariadb-admin", "ping", "-h", "localhost", "-pmysql"]
+      test: ["CMD", "pg_isready", "-U", "root", "-d", "fineract_default"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -36,14 +34,14 @@ services:
         condition: service_healthy
     environment:
       FINERACT_NODE_ID: "1"
-      FINERACT_HIKARI_DRIVER_SOURCE_CLASS_NAME: org.mariadb.jdbc.Driver
-      FINERACT_HIKARI_JDBC_URL: jdbc:mariadb://fineractdb:3306/fineract_tenants
+      FINERACT_HIKARI_DRIVER_SOURCE_CLASS_NAME: org.postgresql.Driver
+      FINERACT_HIKARI_JDBC_URL: jdbc:postgresql://fineractdb:5432/fineract_tenants
       FINERACT_HIKARI_USERNAME: root
-      FINERACT_HIKARI_PASSWORD: mysql
+      FINERACT_HIKARI_PASSWORD: postgres
       FINERACT_DEFAULT_TENANTDB_HOSTNAME: fineractdb
-      FINERACT_DEFAULT_TENANTDB_PORT: "3306"
+      FINERACT_DEFAULT_TENANTDB_PORT: "5432"
       FINERACT_DEFAULT_TENANTDB_UID: root
-      FINERACT_DEFAULT_TENANTDB_PWD: mysql
+      FINERACT_DEFAULT_TENANTDB_PWD: postgres
       FINERACT_DEFAULT_TENANTDB_CONN_PARAMS: ""
       FINERACT_DEFAULT_TENANTDB_TIMEZONE: Asia/Kolkata
       FINERACT_DEFAULT_TENANTDB_IDENTIFIER: default

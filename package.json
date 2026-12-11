@@ -26,7 +26,7 @@
     "stack": "node scripts/stack.js",
     "simulate": "node scripts/simulate.js",
     "load-cash": "node scripts/load-cash.js",
-    "demo:record": "node scripts/record-demo.js",
+    "ledger": "node scripts/ledger.js",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker-compose.yml down"
   }

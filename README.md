@@ -10,6 +10,8 @@ Real world asset tokenisation on Ethereum. A real estate firm tokenises land par
 
 The design report is in [docs/REPORT.md](docs/REPORT.md) ([PDF](docs/REPORT.pdf)).
 
+**Demo video:** [watch the walkthrough](VIDEO_LINK_HERE)
+
 ## Architecture
 
 ```mermaid
@@ -63,7 +65,7 @@ Two independent backends model two independent businesses. The platform (the lan
 | `apps/shared/` | UI helpers and styles shared by both apps |
 | `tools/fineract-sim/` | Fineract compatible REST simulator for running without Docker |
 | `infra/` | Docker Compose for MongoDB, PostgreSQL and Apache Fineract |
-| `scripts/` | `stack.js` (start everything), `simulate.js` (end to end check), `load-cash.js`, `record-demo.js` |
+| `scripts/` | `stack.js` (start everything), `simulate.js` (end to end check), `load-cash.js`, `ledger.js` |
 | `docs/` | Design report |
 
 ## Prerequisites
@@ -123,6 +125,12 @@ Load cash into an investor's Fineract account for a demo:
 
 ```bash
 npm run load-cash <username> <password> <amount>
+```
+
+Print the Fineract accounts and transfers (works with real Fineract and the simulator):
+
+```bash
+npm run ledger
 ```
 
 ## Tests and simulation

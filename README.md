@@ -70,7 +70,7 @@ Two independent backends model two independent businesses. The platform (the lan
 
 ## Prerequisites
 
-* Node.js 20.6 or newer (22 recommended, see `.nvmrc`)
+* Node.js 20.19 or newer (22 recommended, see `.nvmrc`)
 * For the full setup: Docker with Compose and about 5 GB of free disk space
 
 ## Quick start with Docker (real MongoDB and Apache Fineract)
@@ -97,6 +97,13 @@ npm run simulate
 ```
 
 `npm run stack` starts a Hardhat node, deploys the contracts, then starts the issuer and the platform. Stop it with Ctrl+C and stop the containers with `npm run infra:down`.
+
+Each `npm run stack` starts a fresh local chain while MongoDB and Fineract keep their data. For a completely clean slate, reset the containers and their volumes:
+
+```bash
+docker compose -f infra/docker-compose.yml down -v
+npm run infra:up
+```
 
 ## Quick start without Docker
 
@@ -173,7 +180,7 @@ Copy `.env.example` to `.env`. Every value has a local development default.
 | `MAX_PURCHASE_AMOUNT` | `1000000` | Per request stablecoin purchase limit |
 | `STABLECOIN_NAME` / `STABLECOIN_SYMBOL` / `STABLECOIN_DECIMALS` | `Digital US Dollar` / `USDX` / `6` | Stablecoin metadata |
 
-All passwords, secrets and the mnemonic in `.env.example` are public local development values. Replace every one of them in any shared or hosted environment.
+All passwords, secrets and the mnemonic in `.env.example` and `infra/docker-compose.yml` are public local development values. Replace every one of them in any shared or hosted environment.
 
 ## Phase mapping
 

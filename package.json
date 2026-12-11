@@ -4,7 +4,7 @@
   "private": true,
   "description": "Real world asset tokenisation on Ethereum: land tokens, regulated stablecoin, DvP marketplace and Apache Fineract fiat rails",
   "engines": {
-    "node": ">=20.6"
+    "node": ">=20.19"
   },
   "workspaces": [
     "contracts",
@@ -29,5 +29,8 @@
     "ledger": "node scripts/ledger.js",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker-compose.yml down"
+  },
+  "overrides": {
+    "ws@^8": "^8.23.2"
   }
 }

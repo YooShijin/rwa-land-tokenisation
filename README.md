@@ -10,7 +10,7 @@ Real world asset tokenisation on Ethereum. A real estate firm tokenises land par
 
 The design report is in [docs/REPORT.md](docs/REPORT.md) ([PDF](docs/REPORT.pdf)).
 
-**Demo video:** [watch the walkthrough](VIDEO_LINK_HERE)
+**Demo video:** [watch on Google Drive](https://drive.google.com/drive/folders/1bGYDsAfr6RuL1ZivExE-RHYgk6Y6y7zD) (also included as `rwa-demo-voice.mp4` in the submission zip)
 
 ## Architecture
 

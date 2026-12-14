@@ -147,6 +147,8 @@ npm run ledger
 | Command | What it proves |
 |:-|:-|
 | `npm test` | 16 contract tests: KYC gating, issuance, free and paid primary trades, secondary trades, redemption windows, freeze, wipe, pause, roles |
+| `npm run test:backend` | 82 backend unit tests: money conversion, database driver, purchase and redemption sagas, access control, transaction queue |
+| `npm run test:all` | Contract and backend tests together |
 | `npm run simulate` | 26 end to end API steps over all three phases against the running stack, with balance assertions on chain and in Fineract |
 
 ## Environment variables

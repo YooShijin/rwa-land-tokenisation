@@ -43,6 +43,8 @@ jobs:
         run: npm ci
       - name: Build backend and web apps
         run: npm run build
+      - name: Run backend tests with coverage
+        run: npm run test:cov -w @rwa/backend
 
   e2e:
     name: End to end simulation

@@ -130,7 +130,7 @@ Investor wallets are derived at `INVESTOR_KEY_OFFSET + n` from one mnemonic, so 
 
 * **KYC approval** checks `isVerified` first, so approving twice is harmless.
 * **Purchase saga.** Record `PENDING`, move fiat in Fineract (`FIAT_RECEIVED`), mint (`COMPLETED`). If the mint fails after the fiat moved, the issuer transfers the money back and marks the purchase `REVERSED`. The mint `ref` is derived from the purchase id, so any mint can be traced to its fiat leg.
-* **Redemption.** The investor burns first. The issuer reads the receipt, checks the `Redeemed` event, the holder and the amount, then pays out. `burnTxHash` is unique, so replaying the same burn returns the existing record instead of paying twice. A failed payout is kept as `PAYOUT_FAILED` and can be retried.
+* **Redemption.** The investor burns first. The issuer reads the receipt, checks the `Redeemed` event, the holder and the amount, then pays out. `burnTxHash` is unique, so replaying the same burn returns the existing record instead of paying twice. Hashes are stored in lower case, so changing the letter case does not create a new record. A failed payout is kept as `PAYOUT_FAILED` and can be retried; a retry claims the record in one atomic update, so two concurrent retries pay once.
 * **Exact approvals.** Before each DvP trade the investor wallet approves the marketplace for exactly `units * price`, never an unlimited allowance.
 
 ## 6. Use case flows

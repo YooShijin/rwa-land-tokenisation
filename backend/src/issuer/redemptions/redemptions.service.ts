@@ -56,7 +56,8 @@ export class RedemptionsService implements OnModuleInit {
     return this.redemptions.find(filter, { sort: { createdAt: -1 }, limit: 200 });
   }
 
-  async settle(burnTxHash: string, method: PayoutMethod): Promise<Redemption> {
+  async settle(txHash: string, method: PayoutMethod): Promise<Redemption> {
+    const burnTxHash = txHash.toLowerCase();
     if (method === "NONE" && !this.config.allowFreeIssuance) {
       throw new ForbiddenException("Redemptions must be paid out to a bank account");
     }
@@ -95,10 +96,14 @@ export class RedemptionsService implements OnModuleInit {
   }
 
   async retry(id: string): Promise<Redemption> {
+    const claimed = await this.redemptions.findOneAndUpdate(
+      { _id: id, status: "PAYOUT_FAILED" },
+      { $set: { status: "BURN_VERIFIED", updatedAt: new Date().toISOString() } }
+    );
+    if (claimed) return this.payout(claimed);
     const record = await this.redemptions.findOne({ _id: id });
     if (!record) throw new NotFoundException(`Redemption ${id} not found`);
-    if (record.status !== "PAYOUT_FAILED") throw new BadRequestException(`Redemption is ${record.status}, nothing to retry`);
-    return this.payout(record);
+    throw new BadRequestException(`Redemption is ${record.status}, nothing to retry`);
   }
 
   private async payout(record: Redemption): Promise<Redemption> {

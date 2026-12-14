@@ -6,6 +6,7 @@ import { DatabaseService } from "../../libs/database";
 import { FineractClient } from "../../libs/fineract";
 import { CustomersService } from "../customers/customers.service";
 import { IssuerConfig } from "../issuer.config";
+import { ReserveAttestationService } from "../reserve-attestation/reserve-attestation.service";
 import { ReserveService } from "../reserve/reserve.service";
 import { StablecoinService } from "../token/stablecoin.service";
 
@@ -21,7 +22,8 @@ export class OverviewController implements OnModuleInit, OnModuleDestroy {
     private readonly reserve: ReserveService,
     private readonly customers: CustomersService,
     private readonly fineract: FineractClient,
-    private readonly config: IssuerConfig
+    private readonly config: IssuerConfig,
+    private readonly attestation: ReserveAttestationService
   ) {
     this.indexer = new EventIndexer(
       chain,
@@ -51,10 +53,11 @@ export class OverviewController implements OnModuleInit, OnModuleDestroy {
   @Roles("ISSUER_ADMIN")
   @Get("overview")
   async overview() {
-    const [stats, reserveBalance, customers] = await Promise.all([
+    const [stats, reserveBalance, customers, proofOfReserve] = await Promise.all([
       this.stablecoin.stats(),
       this.reserve.balance().catch(() => null),
       this.customers.count(),
+      this.attestation.summary(),
     ]);
     const { totalSupplyUnits, ...token } = stats;
     const supply = Number(token.totalSupply);
@@ -65,6 +68,7 @@ export class OverviewController implements OnModuleInit, OnModuleDestroy {
       reserveBalance,
       collateralRatio: reserve === null || supply === 0 ? null : Number((reserve / supply).toFixed(4)),
       customers,
+      proofOfReserve,
       freeIssuanceEnabled: this.config.allowFreeIssuance,
     };
   }
@@ -74,6 +78,6 @@ export class OverviewController implements OnModuleInit, OnModuleDestroy {
   @Get("activity")
   async activity() {
     await this.indexer.syncOnce();
-    return this.indexer.recent({}, 100);
+    return this.indexer.feed(100);
   }
 }

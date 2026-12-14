@@ -99,7 +99,7 @@ A regulated stablecoin must show that every token is backed. The contract makes 
 | `mint` | `MINTER_ROLE` | Reverts with `ReserveExceeded(requestedSupply, availableReserve)` when enforcement is on and the new supply would pass the attested reserve |
 | `reserveStatus()` | Anyone | Returns supply, reserve, attestation time, enforcement flag and coverage in basis points |
 
-Enforcement is off by default, because Phase 2 asks for free issuance and those tokens have no fiat behind them. `RESERVE_ENFORCED=true` deploys the token with the limit already on. If the reserve falls below the supply, only new minting stops: holders can still transfer and redeem. Coverage is reported as 100% when no tokens exist.
+Enforcement is off by default, because Phase 2 asks for free issuance and those tokens have no fiat behind them. `RESERVE_ENFORCED=true` deploys the token with the limit already on. If the reserve falls below the supply, only new minting stops: holders can still transfer and redeem. Coverage is reported as 100% when no tokens exist. Section 5 describes how the issuer service keeps the attestation current.
 
 ## 5. Off chain design
 
@@ -117,6 +117,7 @@ Enforcement is off by default, because Phase 2 asks for free issuance and those 
 | Issuer | purchases, redemptions | Mint and burn sagas |
 | Issuer | compliance, token | Freeze, unfreeze, wipe, pause with an audit log |
 | Issuer | reserve, overview | Reserve account, supply, collateral ratio |
+| Issuer | reserve attestation | Publishes the Fineract balance on chain, reconciles it with the supply, switches enforcement |
 | Shared libs | database, blockchain, fineract, auth | Repository pattern, chain service, Fineract client, guards |
 
 ### Collections
@@ -129,7 +130,9 @@ Enforcement is off by default, because Phase 2 asks for free issuance and those 
 | `stablecoin_issuer` | `customers` | Unique `walletAddress` and `externalRef` |
 | | `purchases` | Status `PENDING`, `FIAT_RECEIVED`, `COMPLETED`, `FAILED`, `REVERSED` |
 | | `redemptions` | Unique `burnTxHash`; status `BURN_VERIFIED`, `COMPLETED`, `PAID`, `PAYOUT_FAILED` |
-| | `compliance_actions` | Audit log of freeze, unfreeze, wipe, pause |
+| | `compliance_actions` | Audit log of freeze, unfreeze, wipe, pause and reserve enforcement changes |
+| | `reserve_attestations` | The full reserve report, its hash and the attestation transaction |
+| | `reconciliations` | Supply, attested reserve, bank balance, difference and status |
 
 ### Event indexer
 
@@ -145,6 +148,24 @@ Investor wallets are derived at `INVESTOR_KEY_OFFSET + n` from one mnemonic, so 
 * **Purchase saga.** Record `PENDING`, move fiat in Fineract (`FIAT_RECEIVED`), mint (`COMPLETED`). If the mint fails after the fiat moved, the issuer transfers the money back and marks the purchase `REVERSED`. The mint `ref` is derived from the purchase id, so any mint can be traced to its fiat leg.
 * **Redemption.** The investor burns first. The issuer reads the receipt, checks the `Redeemed` event, the holder and the amount, then pays out. `burnTxHash` is unique, so replaying the same burn returns the existing record instead of paying twice. Hashes are stored in lower case, so changing the letter case does not create a new record. A failed payout is kept as `PAYOUT_FAILED` and can be retried; a retry claims the record in one atomic update, so two concurrent retries pay once.
 * **Exact approvals.** Before each DvP trade the investor wallet approves the marketplace for exactly `units * price`, never an unlimited allowance.
+
+### Reserve attestation and reconciliation
+
+The issuer reads its reserve account in Fineract, builds a report (account number, Fineract account id, balance, currency, reason, timestamp), hashes the canonical JSON (sorted keys, no spaces) with keccak256 and publishes the amount and the hash with `attestReserve`. The full report is stored off chain, so anyone who receives it can hash it and compare it with the chain.
+
+| Trigger | Reason |
+|:-|:-|
+| Service startup | The chain holds a current figure as soon as the bank is reachable |
+| After the fiat leg of a bank purchase, before the mint | An enforced mint finds the new reserve already attested |
+| After a refund or a redemption payout | The chain never keeps a reserve that has left the bank |
+| Every `RESERVE_ATTESTATION_INTERVAL_MS` | Catches changes made directly in the bank |
+| `POST /api/reserve/attest` | Manual attestation with a reason |
+
+Reading the balance and sending the transaction run one at a time, so an older balance is never published after a newer one. A failed attestation is logged and does not stop the order: without enforcement the mint goes ahead, and with enforcement the contract rejects the mint and the purchase is refunded.
+
+Before each scheduled attestation the service compares the supply with the live bank balance and stores the result as `BALANCED`, `UNDER_COLLATERALISED` or `OVER_COLLATERALISED`, together with the gap between the attested and the real balance. It only records and never corrects anything. If an order settles during the comparison, the figures are read again. The demo reports `UNDER_COLLATERALISED` after Phase 2, which is correct, because freely issued tokens have no fiat behind them.
+
+With `ALLOW_FREE_ISSUANCE=false` the service turns enforcement on at startup. Every change of enforcement is written to the compliance log.
 
 ## 6. Use case flows
 
@@ -317,6 +338,8 @@ sequenceDiagram
   S->>S: record PENDING
   S->>F: accounttransfers investor to reserve
   F->>S: transfer id (FIAT_RECEIVED)
+  S->>F: read reserve balance
+  S->>C: attestReserve(balance, reportHash)
   S->>C: mint(wallet, 25000, ref)
   S->>P: COMPLETED
   Note over S,F: if mint fails, reserve refunds investor (REVERSED)
@@ -339,6 +362,8 @@ sequenceDiagram
   S->>C: read receipt, verify Redeemed event
   S->>S: record BURN_VERIFIED (unique txHash)
   S->>F: accounttransfers reserve to investor
+  S->>F: read reserve balance
+  S->>C: attestReserve(balance, reportHash)
   S->>P: PAID, payout transfer id
   P->>X: receipt
 ```
@@ -358,8 +383,9 @@ sequenceDiagram
 | 2 | Freeze | `freeze`, `_update` check | steps 18 and 19 |
 | 2 | Redeem stablecoin | `Stablecoin.redeem` | step 20 |
 | 3 | Fiat buy | Fineract transfer then mint | step 22 |
-| 3 | Fiat sell | Burn then Fineract payout | step 23 |
-| 3 | Reserve integrity | Rejected fiat, replay protection, reserve equals bank backed supply | steps 24 to 26 |
+| 3 | Proof of reserve | Attestation before the mint, enforced limit on chain | steps 23, 27 and 28 |
+| 3 | Fiat sell | Burn then Fineract payout | step 24 |
+| 3 | Reserve integrity | Rejected fiat, replay protection, reserve equals bank backed supply | steps 25, 26 and 29 |
 
 ## 8. Security and production roadmap
 
@@ -372,7 +398,7 @@ sequenceDiagram
 | Network | Local Hardhat chain | Public testnet, then mainnet or a permissioned L2 |
 | Secrets | `.env` with dev values | Secret manager, rotated JWT secrets and service keys, mTLS between services |
 | KYC | Manual approval | KYC provider integration, periodic re screening, revocation on chain |
-| Banking | Fineract demo tenant | Real core banking, reconciliation jobs comparing reserve against token supply |
+| Banking | Fineract demo tenant | Real core banking, reserve attestation by an independent auditor, alerts on a failed reconciliation |
 
 Controls already in place: role separation between firm, issuer and platform keys; KYC enforced in the token transfer hook; freeze and pause at the stablecoin level; exact approvals; reentrancy guards; replay protection on redemptions; compensation on failed mints; bcrypt passwords; JWT roles with a separate service API key; input validation on every endpoint.
 
@@ -382,7 +408,7 @@ Controls already in place: role separation between firm, issuer and platform key
 
 **Contract coverage** (`npm run coverage`): 100% of statements, branches, functions and lines in all four contracts.
 
-**Backend tests** (`npm run test:backend`): 82 passing, with 99% line coverage of the money conversion, in memory database, purchase, redemption, access control and transaction queue code.
+**Backend tests** (`npm run test:backend`): 117 passing, with 99% line coverage of the money conversion, in memory database, purchase, redemption, reserve attestation, access control and transaction queue code.
 
 **Static analysis**: Slither reports 0 findings. Every earlier finding and its fix is listed in [SECURITY.md](SECURITY.md).
 
@@ -405,11 +431,11 @@ Controls already in place: role separation between firm, issuer and platform key
 | Attest the reserve | 38,919 | 93,019 | 76,966 |
 | Freeze an account | 47,722 | 47,734 | 47,724 |
 
-**End to end simulation** (`npm run simulate`): 26 of 26 steps pass in both modes:
+**End to end simulation** (`npm run simulate`): 29 steps. The Docker run below was recorded before the three proof of reserve steps were added:
 
 | Mode | Database | Banking | Result |
 |:-|:-|:-|:-|
-| Without Docker | in memory | Fineract simulator | 26/26 |
+| Without Docker | in memory | Fineract simulator | 29/29 |
 | Docker | MongoDB 7 | Apache Fineract (PostgreSQL 16) | 26/26 |
 
 Ledger state in Apache Fineract after one simulation run:

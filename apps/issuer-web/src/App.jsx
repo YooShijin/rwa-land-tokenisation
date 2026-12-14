@@ -18,6 +18,11 @@ import { describeEvent } from "../../shared/events.js";
 
 const api = createApi("rwa-issuer-token");
 
+const HISTORY_ROWS = 20;
+const RECONCILIATION_TONES = { BALANCED: "ok", UNDER_COLLATERALISED: "danger", OVER_COLLATERALISED: "accent" };
+const ACTION_TONES = { FREEZE: "danger", WIPE: "danger", PAUSE: "danger", RELEASE_RESERVE: "warn" };
+const readable = (value) => value.replaceAll("_", " ");
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
@@ -113,7 +118,7 @@ function Console({ user, onLogout }) {
       {page === "overview" && <Overview overview={overview} context={context} />}
       {page === "customers" && <Customers customers={customers} symbol={symbol} reloadOverview={overview.reload} />}
       {page === "orders" && <Orders symbol={symbol} />}
-      {page === "reserve" && <Reserve />}
+      {page === "reserve" && <Reserve symbol={symbol} />}
       {page === "audit" && <Audit context={context} />}
     </Shell>
   );
@@ -144,10 +149,60 @@ function Overview({ overview, context }) {
         <Stat label="Reserve coverage" value={ratio === null || ratio === undefined ? "n/a" : `${(ratio * 100).toFixed(1)}%`} hint={o?.freeIssuanceEnabled ? "Test issuance is enabled, so coverage can be under 100%" : "Every mint is cash backed"} />
         <Stat label="Holders" value={o ? o.customers : "…"} hint={o?.token?.paused ? "Token paused" : "Token live"} />
       </div>
+      {o && <ProofOfReserve overview={o} symbol={symbol} reload={overview.reload} />}
       <Card title="Recent token events">
         <Feed context={context} limit={12} />
       </Card>
     </>
+  );
+}
+
+function ProofOfReserve({ overview, symbol, reload }) {
+  const [run, busy] = useAction();
+  const { attestedReserve, attestedAt, attestationTxHash, enforced, reconciliation } = overview.proofOfReserve;
+  const mintable = Number(attestedReserve) - Number(overview.token.totalSupply);
+  const toggle = async () => {
+    const title = enforced ? "Reserve limit switched off" : "Reserve limit switched on";
+    if (await run(title, () => api.post("/reserve/enforcement", { enforced: !enforced }))) reload();
+  };
+  return (
+    <Card
+      title="Proof of reserve"
+      action={
+        <button className={`btn small ${enforced ? "warn" : ""}`} disabled={busy} onClick={toggle}>
+          {enforced ? "Switch enforcement off" : "Switch enforcement on"}
+        </button>
+      }
+    >
+      <dl className="kv">
+        <dt>Attested reserve</dt>
+        <dd><b>{fmt.money(attestedReserve, symbol)}</b></dd>
+        <dt>Last attestation</dt>
+        <dd>{attestedAt ? <>{fmt.time(attestedAt)} · <Hash value={attestationTxHash} /></> : "None yet"}</dd>
+        <dt>Enforcement</dt>
+        <dd>
+          <Badge tone={enforced ? "ok" : "warn"}>{enforced ? "On" : "Off"}</Badge>{" "}
+          <span className="faint">
+            {!enforced && "Mints are not limited by the attested reserve"}
+            {enforced && mintable > 0 && `Up to ${fmt.money(mintable, symbol)} can still be minted`}
+            {enforced && mintable <= 0 && "New mints are blocked until the reserve exceeds the supply"}
+          </span>
+        </dd>
+        <dt>Reconciliation</dt>
+        <dd>
+          {reconciliation ? (
+            <>
+              <Badge tone={RECONCILIATION_TONES[reconciliation.status]}>{readable(reconciliation.status)}</Badge>{" "}
+              <span className="faint">
+                bank minus supply {fmt.money(reconciliation.difference, overview.fiatCurrency)} · {fmt.time(reconciliation.createdAt)}
+              </span>
+            </>
+          ) : (
+            "None yet"
+          )}
+        </dd>
+      </dl>
+    </Card>
   );
 }
 
@@ -291,12 +346,23 @@ function Orders({ symbol }) {
   );
 }
 
-function Reserve() {
+function Reserve({ symbol }) {
+  const [run, busy] = useAction();
   const reserve = useData(() => api.get("/reserve"), [], 4000);
+  const attestations = useData(() => api.get("/reserve/attestations"), [], 4000);
+  const reconciliations = useData(() => api.get("/reserve/reconciliations"), [], 4000);
   const r = reserve.data;
+  const attest = async () => {
+    if (await run("Reserve attested", () => api.post("/reserve/attest", { reason: "Manual attestation by treasury" }))) {
+      attestations.reload();
+      reconciliations.reload();
+    }
+  };
   return (
     <>
-      <PageHead title="Fiat reserve" subtitle="Issuer reserve savings account held in Apache Fineract" />
+      <PageHead title="Fiat reserve" subtitle="Issuer reserve savings account held in Apache Fineract">
+        <button className="btn" disabled={busy} onClick={attest}>Attest now</button>
+      </PageHead>
       {reserve.error && <div className="notice danger">{reserve.error.message}</div>}
       <div className="grid cols-3">
         <Stat label="Reserve balance" value={r ? fmt.money(r.account.balance, r.account.currency) : "…"} />
@@ -316,6 +382,33 @@ function Reserve() {
           ]}
         />
       </Card>
+      <Card title="Attestation history" action={<span className="faint">latest {HISTORY_ROWS}</span>}>
+        <Table
+          rows={attestations.data?.slice(0, HISTORY_ROWS)}
+          empty="No attestations yet"
+          columns={[
+            { label: "Time", render: (a) => <span className="faint">{fmt.time(a.createdAt)}</span> },
+            { label: "Bank balance", num: true, render: (a) => fmt.money(a.report.balance, a.report.currency) },
+            { label: "Report hash", render: (a) => <Hash value={a.reportHash} /> },
+            { label: "Tx", render: (a) => <Hash value={a.txHash} /> },
+            { label: "Reason", render: (a) => a.report.reason },
+          ]}
+        />
+      </Card>
+      <Card title="Reconciliation history" action={<span className="faint">latest {HISTORY_ROWS}</span>}>
+        <Table
+          rows={reconciliations.data?.slice(0, HISTORY_ROWS)}
+          empty="No reconciliations yet"
+          columns={[
+            { label: "Time", render: (c) => <span className="faint">{fmt.time(c.createdAt)}</span> },
+            { label: "Supply", num: true, render: (c) => fmt.money(c.totalSupply, symbol) },
+            { label: "Attested", num: true, render: (c) => fmt.money(c.attestedReserve, symbol) },
+            { label: "Bank balance", num: true, render: (c) => fmt.money(c.fiatBalance, r?.account.currency) },
+            { label: "Difference", num: true, render: (c) => fmt.money(c.difference) },
+            { label: "Status", render: (c) => <Badge tone={RECONCILIATION_TONES[c.status]}>{readable(c.status)}</Badge> },
+          ]}
+        />
+      </Card>
     </>
   );
 }
@@ -331,7 +424,7 @@ function Audit({ context }) {
           empty="No compliance actions taken"
           columns={[
             { label: "Time", render: (a) => <span className="faint">{fmt.time(a.createdAt)}</span> },
-            { label: "Action", render: (a) => <Badge tone={["FREEZE", "WIPE", "PAUSE"].includes(a.action) ? "danger" : "ok"}>{a.action}</Badge> },
+            { label: "Action", render: (a) => <Badge tone={ACTION_TONES[a.action] ?? "ok"}>{readable(a.action)}</Badge> },
             { label: "Wallet", render: (a) => (a.walletAddress ? <Hash value={a.walletAddress} /> : <span className="faint">all holders</span>) },
             { label: "Reason", render: (a) => a.reason },
             { label: "Officer", render: (a) => a.actor },

@@ -11,6 +11,7 @@ import { BaseDocument, DatabaseService, DuplicateKeyError, Repository } from "..
 import { FineractClient } from "../../libs/fineract";
 import { CustomersService } from "../customers/customers.service";
 import { IssuerConfig } from "../issuer.config";
+import { ReserveAttestationService } from "../reserve-attestation/reserve-attestation.service";
 import { ReserveService } from "../reserve/reserve.service";
 import { StablecoinService } from "../token/stablecoin.service";
 
@@ -43,7 +44,8 @@ export class RedemptionsService implements OnModuleInit {
     private readonly stablecoin: StablecoinService,
     private readonly reserve: ReserveService,
     private readonly fineract: FineractClient,
-    private readonly config: IssuerConfig
+    private readonly config: IssuerConfig,
+    private readonly attestation: ReserveAttestationService
   ) {
     this.redemptions = db.repository<Redemption>("redemptions");
   }
@@ -109,8 +111,9 @@ export class RedemptionsService implements OnModuleInit {
   private async payout(record: Redemption): Promise<Redemption> {
     const customer = await this.customers.byWallet(record.walletAddress);
     const reserve = await this.reserve.reserveAccount();
+    let payoutTransferId: number;
     try {
-      const payoutTransferId = await this.fineract.transfer({
+      payoutTransferId = await this.fineract.transfer({
         fromClientId: reserve.clientId,
         fromAccountId: reserve.accountId,
         toClientId: customer.bankClientId,
@@ -118,11 +121,13 @@ export class RedemptionsService implements OnModuleInit {
         amount: record.amount,
         description: `Redemption of ${record.tokenAmount} ${this.stablecoin.symbol} (${record.burnTxHash.slice(0, 18)})`,
       });
-      return this.update(record._id, { status: "PAID", payoutTransferId, error: undefined });
     } catch (error) {
       await this.update(record._id, { status: "PAYOUT_FAILED", error: error.message });
       throw error;
     }
+    const paid = await this.update(record._id, { status: "PAID", payoutTransferId, error: undefined });
+    await this.attestation.tryAttest(`Payout of redemption ${record._id}`);
+    return paid;
   }
 
   private async update(id: string, changes: Partial<Redemption>): Promise<Redemption> {

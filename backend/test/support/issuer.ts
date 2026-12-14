@@ -1,6 +1,7 @@
 import { id as keccakId } from "ethers";
 import { Customer, CustomersService } from "../../src/issuer/customers/customers.service";
 import { IssuerConfig } from "../../src/issuer/issuer.config";
+import { ReserveAttestationService } from "../../src/issuer/reserve-attestation/reserve-attestation.service";
 import { ReserveService } from "../../src/issuer/reserve/reserve.service";
 import { StablecoinService } from "../../src/issuer/token/stablecoin.service";
 import { DatabaseService } from "../../src/libs/database";
@@ -44,6 +45,7 @@ export function issuerMocks() {
     reserve: { reserveAccount: jest.fn().mockResolvedValue(RESERVE) },
     fineract: { transfer: jest.fn().mockResolvedValue(501) },
     config: { allowFreeIssuance: true, maxPurchaseAmount: 1_000_000 },
+    attestation: { tryAttest: jest.fn().mockResolvedValue(null) },
   };
 }
 
@@ -57,5 +59,6 @@ export function asDependencies(mocks: IssuerMocks) {
     mocks.reserve as unknown as ReserveService,
     mocks.fineract as unknown as FineractClient,
     mocks.config as IssuerConfig,
+    mocks.attestation as unknown as ReserveAttestationService,
   ] as const;
 }

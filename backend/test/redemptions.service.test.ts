@@ -36,6 +36,30 @@ describe("RedemptionsService", () => {
     );
   });
 
+  it("attests the lower reserve once the payout is done", async () => {
+    const redemption = await service.settle(BURN_TX, "BANK");
+    expect(mocks.attestation.tryAttest).toHaveBeenCalledTimes(1);
+    expect(mocks.attestation.tryAttest).toHaveBeenCalledWith(`Payout of redemption ${redemption._id}`);
+    expect(mocks.attestation.tryAttest.mock.invocationCallOrder[0]).toBeGreaterThan(
+      mocks.fineract.transfer.mock.invocationCallOrder[0]
+    );
+  });
+
+  it("does not attest without a payout or after a failed payout", async () => {
+    await failedPayout();
+    await service.settle(`0x${"cd".repeat(32)}`, "NONE");
+    expect(mocks.attestation.tryAttest).not.toHaveBeenCalled();
+  });
+
+  it("never offers a retry when only the record update fails after the bank paid", async () => {
+    jest.spyOn(mocks.db.repository("redemptions"), "findOneAndUpdate").mockRejectedValueOnce(new Error("database offline"));
+    await expect(service.settle(BURN_TX, "BANK")).rejects.toThrow("database offline");
+    const [record] = await service.list();
+    expect(record.status).toBe("BURN_VERIFIED");
+    await expect(service.retry(record._id)).rejects.toThrow("nothing to retry");
+    expect(mocks.fineract.transfer).toHaveBeenCalledTimes(1);
+  });
+
   it("completes without a payout when no bank settlement is requested", async () => {
     await expect(service.settle(BURN_TX, "NONE")).resolves.toMatchObject({ status: "COMPLETED" });
     expect(mocks.fineract.transfer).not.toHaveBeenCalled();

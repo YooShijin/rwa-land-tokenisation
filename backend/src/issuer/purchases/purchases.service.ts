@@ -5,6 +5,7 @@ import { BaseDocument, DatabaseService, Repository } from "../../libs/database";
 import { FineractClient } from "../../libs/fineract";
 import { CustomersService } from "../customers/customers.service";
 import { IssuerConfig } from "../issuer.config";
+import { ReserveAttestationService } from "../reserve-attestation/reserve-attestation.service";
 import { ReserveService } from "../reserve/reserve.service";
 import { StablecoinService } from "../token/stablecoin.service";
 
@@ -48,7 +49,8 @@ export class PurchasesService implements OnModuleInit {
     private readonly stablecoin: StablecoinService,
     private readonly reserve: ReserveService,
     private readonly fineract: FineractClient,
-    private readonly config: IssuerConfig
+    private readonly config: IssuerConfig,
+    private readonly attestation: ReserveAttestationService
   ) {
     this.purchases = db.repository<Purchase>("purchases");
   }
@@ -112,6 +114,7 @@ export class PurchasesService implements OnModuleInit {
         await this.update(id, { status: "FAILED", error: error.message });
         throw error;
       }
+      await this.attestation.tryAttest(`Bank funded purchase ${id}`);
     }
 
     try {
@@ -130,6 +133,7 @@ export class PurchasesService implements OnModuleInit {
             description: `Refund for failed stablecoin purchase ${id}`,
           });
           await this.update(id, { status: "REVERSED", reversalTransferId, error: mintError.message });
+          await this.attestation.tryAttest(`Refund of purchase ${id}`);
         } catch (refundError) {
           this.logger.error(`Purchase ${id} could not be refunded: ${refundError.message}`);
           await this.update(id, { status: "FAILED", error: `${mintError.message}; refund failed: ${refundError.message}` });

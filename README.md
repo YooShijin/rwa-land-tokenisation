@@ -149,9 +149,9 @@ npm run ledger
 | `npm test` | 66 contract tests: KYC gating, issuance, free and paid trades, redemption windows, freeze, wipe, pause, roles, revoked sellers, reentrancy, proof of reserve, permit |
 | `npm run coverage` | Contract coverage, currently 100% of statements, branches, functions and lines |
 | `npm run gas` | Runs the contract tests and writes `contracts/gas-report.txt` |
-| `npm run test:backend` | 82 backend unit tests: money conversion, database driver, purchase and redemption sagas, access control, transaction queue |
+| `npm run test:backend` | 117 backend unit tests: money conversion, database driver, purchase and redemption sagas, reserve attestation and reconciliation, access control, transaction queue |
 | `npm run test:all` | Contract and backend tests together |
-| `npm run simulate` | 26 end to end API steps over all three phases against the running stack, with balance assertions on chain and in Fineract |
+| `npm run simulate` | 29 end to end API steps over all three phases against the running stack, with balance assertions on chain and in Fineract |
 
 ## Environment variables
 
@@ -182,8 +182,9 @@ Copy `.env.example` to `.env`. Every value has a local development default.
 | `FIRM_ADMIN_USERNAME` / `FIRM_ADMIN_PASSWORD` | `firm.admin` / `firm123` | Seeded firm administrator |
 | `ISSUER_ADMIN_USERNAME` / `ISSUER_ADMIN_PASSWORD` | `issuer.admin` / `issuer123` | Seeded issuer officer |
 | `FIRM_NAME` | `Horizon Land & Realty` | Display name |
-| `ALLOW_FREE_ISSUANCE` | `true` | Enables Phase 2 free wallet loading |
+| `ALLOW_FREE_ISSUANCE` | `true` | Enables Phase 2 free wallet loading. When `false`, the issuer also turns reserve enforcement on at startup |
 | `RESERVE_ENFORCED` | `false` | Deploys the stablecoin with reserve enforcement on, so no mint can exceed the attested reserve |
+| `RESERVE_ATTESTATION_INTERVAL_MS` | `60000` | How often the issuer reconciles and attests the reserve. `0` turns the timer off |
 | `MAX_PURCHASE_AMOUNT` | `1000000` | Per request stablecoin purchase limit |
 | `STABLECOIN_NAME` / `STABLECOIN_SYMBOL` / `STABLECOIN_DECIMALS` | `Digital US Dollar` / `USDX` / `6` | Stablecoin metadata |
 
@@ -196,7 +197,7 @@ All passwords, secrets and the mnemonic in `.env.example` and `infra/docker-comp
 | Tokenise land | `LandToken.issueLandAsset`, `POST /api/assets` |
 | Phase 1 free primary and secondary | Offerings and listings with price 0, `settlement: FREE_TRANSFER` |
 | Stablecoin issue, purchase, redeem | `Stablecoin.mint` and `redeem`, issuer `POST /api/purchases` and `/api/redemptions` |
-| Proof of reserve | `Stablecoin.attestReserve`, `setReserveEnforcement`, `reserveStatus` |
+| Proof of reserve | `Stablecoin.attestReserve`, `setReserveEnforcement`, `reserveStatus`, issuer `/api/reserve/*` |
 | Freeze and pause | `Stablecoin.freeze`, `wipeFrozenFunds`, `pause`, issuer `/api/compliance/*` |
 | Free wallet loading | `POST /api/wallet/stablecoin/buy` with `method: FREE` |
 | DvP primary and secondary | `LandMarketplace.buyPrimary` and `buyListing` |

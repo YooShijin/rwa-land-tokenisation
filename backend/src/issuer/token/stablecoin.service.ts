@@ -11,6 +11,13 @@ export interface VerifiedRedemption {
   blockNumber: number;
 }
 
+export interface ReserveStatus {
+  supply: bigint;
+  attested: bigint;
+  attestedAt: number;
+  enforced: boolean;
+}
+
 @Injectable()
 export class StablecoinService {
   readonly signer: Signer;
@@ -60,6 +67,19 @@ export class StablecoinService {
 
   unpause(): Promise<TxResult> {
     return this.chain.send(this.signer, "Unpause stablecoin", () => this.token.unpause());
+  }
+
+  attestReserve(units: bigint, reportHash: string): Promise<TxResult> {
+    return this.chain.send(this.signer, "Reserve attestation", () => this.token.attestReserve(units, reportHash));
+  }
+
+  setReserveEnforcement(enforced: boolean): Promise<TxResult> {
+    return this.chain.send(this.signer, "Reserve enforcement change", () => this.token.setReserveEnforcement(enforced));
+  }
+
+  async reserveStatus(): Promise<ReserveStatus> {
+    const [supply, attested, attestedAt, enforced] = await this.token.reserveStatus();
+    return { supply, attested, attestedAt: Number(attestedAt), enforced };
   }
 
   async balanceOf(account: string): Promise<bigint> {

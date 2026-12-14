@@ -112,4 +112,12 @@ export class EventIndexer {
   async recent(filter: Record<string, unknown> = {}, limit = 50): Promise<IndexedEvent[]> {
     return this.events.find(filter, { sort: { blockNumber: -1, logIndex: -1 }, limit });
   }
+
+  async feed(limit: number): Promise<IndexedEvent[]> {
+    const [events, attestations] = await Promise.all([
+      this.recent({ event: { $ne: "ReserveAttested" } }, limit),
+      this.recent({ event: "ReserveAttested" }, 1),
+    ]);
+    return [...events, ...attestations].sort((a, b) => b.blockNumber - a.blockNumber || b.logIndex - a.logIndex);
+  }
 }

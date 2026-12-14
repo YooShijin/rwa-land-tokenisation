@@ -18,6 +18,8 @@ import { PurchasesController } from "./purchases/purchases.controller";
 import { PurchasesService } from "./purchases/purchases.service";
 import { RedemptionsController } from "./redemptions/redemptions.controller";
 import { RedemptionsService } from "./redemptions/redemptions.service";
+import { ReserveAttestationController } from "./reserve-attestation/reserve-attestation.controller";
+import { ReserveAttestationService } from "./reserve-attestation/reserve-attestation.service";
 import { ReserveController } from "./reserve/reserve.controller";
 import { ReserveService } from "./reserve/reserve.service";
 import { StablecoinService } from "./token/stablecoin.service";
@@ -39,6 +41,7 @@ const config = new IssuerConfig();
     RedemptionsController,
     ComplianceController,
     ReserveController,
+    ReserveAttestationController,
   ],
   providers: [
     { provide: IssuerConfig, useValue: config },
@@ -51,6 +54,7 @@ const config = new IssuerConfig();
     PurchasesService,
     RedemptionsService,
     ComplianceService,
+    ReserveAttestationService,
   ],
 })
 export class IssuerModule {}

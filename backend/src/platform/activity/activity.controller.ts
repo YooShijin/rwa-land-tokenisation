@@ -71,7 +71,7 @@ export class ActivityController implements OnModuleInit, OnModuleDestroy {
   @Get("activity")
   async activity(@CurrentUser() authUser: AuthUser) {
     await this.indexer.syncOnce();
-    if (authUser.role === "FIRM_ADMIN") return this.indexer.recent({}, 100);
+    if (authUser.role === "FIRM_ADMIN") return this.indexer.feed(100);
     const user = await this.users.byId(authUser.sub);
     return this.indexer.recent({ addresses: user.walletAddress!.toLowerCase() }, 100);
   }

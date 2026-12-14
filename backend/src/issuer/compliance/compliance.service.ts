@@ -4,7 +4,7 @@ import { TxResult } from "../../libs/blockchain";
 import { BaseDocument, DatabaseService, Repository } from "../../libs/database";
 import { StablecoinService } from "../token/stablecoin.service";
 
-export type ComplianceAction = "FREEZE" | "UNFREEZE" | "WIPE" | "PAUSE" | "UNPAUSE";
+export type ComplianceAction = "FREEZE" | "UNFREEZE" | "WIPE" | "PAUSE" | "UNPAUSE" | "ENFORCE_RESERVE" | "RELEASE_RESERVE";
 
 export interface ComplianceRecord extends BaseDocument {
   action: ComplianceAction;
@@ -48,6 +48,12 @@ export class ComplianceService {
         break;
       case "UNPAUSE":
         tx = await this.stablecoin.unpause();
+        break;
+      case "ENFORCE_RESERVE":
+        tx = await this.stablecoin.setReserveEnforcement(true);
+        break;
+      case "RELEASE_RESERVE":
+        tx = await this.stablecoin.setReserveEnforcement(false);
         break;
     }
     return this.records.insertOne({

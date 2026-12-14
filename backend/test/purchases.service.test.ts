@@ -62,6 +62,34 @@ describe("PurchasesService", () => {
     );
   });
 
+  it("attests the new reserve after the transfer and before the mint", async () => {
+    const purchase = await service.purchase(input());
+    expect(mocks.attestation.tryAttest).toHaveBeenCalledTimes(1);
+    expect(mocks.attestation.tryAttest).toHaveBeenCalledWith(`Bank funded purchase ${purchase._id}`);
+    const [transferred] = mocks.fineract.transfer.mock.invocationCallOrder;
+    const [attested] = mocks.attestation.tryAttest.mock.invocationCallOrder;
+    const [minted] = mocks.stablecoin.mint.mock.invocationCallOrder;
+    expect(transferred).toBeLessThan(attested);
+    expect(attested).toBeLessThan(minted);
+  });
+
+  it("does not attest when no fiat moved", async () => {
+    await service.purchase(input({ method: "FREE" }));
+    mocks.fineract.transfer.mockRejectedValue(new Error("Insufficient account balance"));
+    await expect(service.purchase(input())).rejects.toThrow();
+    expect(mocks.attestation.tryAttest).not.toHaveBeenCalled();
+  });
+
+  it("attests again after a refund so the chain does not keep the higher reserve", async () => {
+    mocks.stablecoin.mint.mockRejectedValue(new Error("mint reverted"));
+    await expect(service.purchase(input())).rejects.toThrow("mint reverted");
+    const { _id } = await onlyRecord();
+    expect(mocks.attestation.tryAttest).toHaveBeenLastCalledWith(`Refund of purchase ${_id}`);
+    expect(mocks.attestation.tryAttest.mock.invocationCallOrder[1]).toBeGreaterThan(
+      mocks.fineract.transfer.mock.invocationCallOrder[1]
+    );
+  });
+
   it("does not mint when the bank rejects the transfer", async () => {
     mocks.fineract.transfer.mockRejectedValue(new Error("Insufficient account balance"));
     await expect(service.purchase(input())).rejects.toThrow("Insufficient account balance");

@@ -40,6 +40,12 @@ export function describeEvent(event, context = {}) {
       return { title: "Account unfrozen", text: who(a.account), tone: "ok" };
     case "FrozenFundsWiped":
       return { title: "Frozen funds wiped", text: `${coin(a.amount, symbol)} from ${who(a.account)}`, tone: "danger" };
+    case "ReserveAttested":
+      return { title: "Reserve attested", text: `Bank reserve covers up to ${coin(a.amount, symbol)}, report ${fmt.short(a.reportHash)}`, tone: "accent" };
+    case "ReserveEnforcementChanged":
+      return a.enforced
+        ? { title: "Reserve limit on", text: "New mints cannot exceed the attested reserve", tone: "ok" }
+        : { title: "Reserve limit off", text: "New mints are not limited by the attested reserve", tone: "warn" };
     case "Paused":
       return { title: "Paused", text: `by ${who(a.account)}`, tone: "danger" };
     case "Unpaused":

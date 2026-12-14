@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import { BaseDocument, DatabaseService, Repository } from "../../libs/database";
-import { FineractClient } from "../../libs/fineract";
+import { FineractClient, SavingsAccountSummary } from "../../libs/fineract";
 import { IssuerConfig } from "../issuer.config";
 
 interface ReserveSettings extends BaseDocument {
@@ -21,6 +21,7 @@ export class ReserveService implements OnModuleInit {
   private readonly logger = new Logger(ReserveService.name);
   private readonly settings: Repository<ReserveSettings>;
   private current?: ReserveSettings;
+  private setup?: Promise<ReserveSettings>;
 
   constructor(
     db: DatabaseService,
@@ -38,6 +39,13 @@ export class ReserveService implements OnModuleInit {
 
   async ensureReady(): Promise<ReserveSettings> {
     if (this.current) return this.current;
+    this.setup ??= this.setUpAccount().finally(() => {
+      this.setup = undefined;
+    });
+    return this.setup;
+  }
+
+  private async setUpAccount(): Promise<ReserveSettings> {
     const stored = await this.settings.findOne({ _id: "reserve" });
     if (stored && (await this.accountExists(stored.accountId))) {
       this.current = stored;
@@ -70,9 +78,13 @@ export class ReserveService implements OnModuleInit {
     return { clientId: settings.clientId, accountId: settings.accountId };
   }
 
-  async balance(): Promise<string> {
+  async account(): Promise<SavingsAccountSummary> {
     const settings = await this.ensureReady();
-    return (await this.fineract.getSavingsAccount(settings.accountId)).balance;
+    return this.fineract.getSavingsAccount(settings.accountId);
+  }
+
+  async balance(): Promise<string> {
+    return (await this.account()).balance;
   }
 
   async details() {

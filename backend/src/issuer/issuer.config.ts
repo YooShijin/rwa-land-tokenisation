@@ -11,6 +11,7 @@ export class IssuerConfig {
   readonly adminUsername = env("ISSUER_ADMIN_USERNAME", "issuer.admin");
   readonly adminPassword = env("ISSUER_ADMIN_PASSWORD", "issuer123");
   readonly reserveExternalId = env("ISSUER_RESERVE_EXTERNAL_ID", "STABLECOIN-ISSUER-RESERVE");
+  readonly reserveAttestationIntervalMs = envInt("RESERVE_ATTESTATION_INTERVAL_MS", 60000);
   readonly bankProductName = env("FINERACT_PRODUCT_NAME", "Digital Asset Settlement Account");
   readonly bankProductShortName = env("FINERACT_PRODUCT_SHORT_NAME", "DASA");
   readonly paymentTypeName = env("FINERACT_PAYMENT_TYPE", "Stablecoin Settlement");

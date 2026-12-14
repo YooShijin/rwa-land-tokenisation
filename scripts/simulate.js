@@ -234,7 +234,17 @@ async function main() {
     assert.equal(statement.account.balance, "75000.00");
     const reserveAfter = Number((await issuer("GET", "/overview", { token: ctx.issuer })).reserveBalance);
     assert.equal(reserveAfter - reserveBefore, 25000);
+    ctx.bankPurchase = purchase;
     return `Fineract transfer ${purchase.fiatTransferId}, mint ${short(purchase.mintTxHash)}`;
+  });
+  await check("The issuer attested the new reserve on chain before that mint", async () => {
+    const attestations = await issuer("GET", "/reserve/attestations", { token: ctx.issuer });
+    const attestation = attestations.find((item) => item.report.reason.includes(ctx.bankPurchase._id));
+    assert.ok(attestation, "No attestation was recorded for the bank purchase");
+    const { proofOfReserve, reserveBalance } = await issuer("GET", "/overview", { token: ctx.issuer });
+    assert.equal(Number(attestation.report.balance), Number(reserveBalance));
+    assert.equal(Number(proofOfReserve.attestedReserve), Number(reserveBalance));
+    return `${attestation.report.balance} ${attestation.report.currency}, report ${short(attestation.reportHash)}, tx ${short(attestation.txHash)}`;
   });
   await check("Alice sells 5,000 USDX: burn on chain, then the issuer pays her bank account", async () => {
     const result = await platform("POST", "/wallet/stablecoin/sell", { token: ctx.alice, body: { amount: "5000", method: "BANK" } });
@@ -258,6 +268,34 @@ async function main() {
     assert.equal(again._id, latest._id);
     const statement = await platform("GET", "/bank/statement", { token: ctx.alice });
     assert.equal(statement.account.balance, "80000.00");
+  });
+  await check("With reserve enforcement on, a free mint above the reserve is rejected on chain", async () => {
+    const setEnforcement = (enforced) =>
+      issuer("POST", "/reserve/enforcement", { token: ctx.issuer, body: { enforced, reason: `Simulation run ${RUN}` } });
+    const before = await issuer("GET", "/overview", { token: ctx.issuer });
+    const amount = String(Math.floor(Number(before.proofOfReserve.attestedReserve)) + 1);
+    await setEnforcement(true);
+    try {
+      const message = await expectFailure(
+        platform("POST", "/wallet/stablecoin/buy", { token: ctx.alice, body: { amount, method: "FREE" } }),
+        /ReserveExceeded/
+      );
+      const after = await issuer("GET", "/overview", { token: ctx.issuer });
+      assert.equal(after.proofOfReserve.enforced, true);
+      assert.equal(after.token.totalSupply, before.token.totalSupply);
+      return message;
+    } finally {
+      await setEnforcement(false);
+    }
+  });
+  await check("Enforcement is off again, both changes are in the audit log and free loading works", async () => {
+    const { proofOfReserve } = await issuer("GET", "/overview", { token: ctx.issuer });
+    assert.equal(proofOfReserve.enforced, false);
+    const actions = await issuer("GET", "/compliance/actions", { token: ctx.issuer });
+    const logged = actions.filter((item) => item.reason === `Simulation run ${RUN}`).map((item) => item.action).sort();
+    assert.deepEqual(logged, ["ENFORCE_RESERVE", "RELEASE_RESERVE"]);
+    const purchase = await platform("POST", "/wallet/stablecoin/buy", { token: ctx.bob, body: { amount: "100", method: "FREE" } });
+    assert.equal(purchase.status, "COMPLETED");
   });
 
   phase("Transparency");

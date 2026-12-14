@@ -77,7 +77,7 @@ The firm and the issuer are separate businesses, so they run as separate service
 |:-|:-|:-|
 | `IdentityRegistry` | AccessControl | `KYC_AGENT_ROLE` calls `verify(account, country)` and `revoke`. `isVerified` is read by the other contracts |
 | `LandToken` | ERC1155, AccessControl, Pausable | `issueLandAsset` mints all units of a new parcel to the firm treasury and records parcel id, valuation, area and metadata. A parcel can only be tokenised once (`ParcelAlreadyTokenised`). `_update` rejects any transfer to or from an address that is not verified, so land can only ever sit with KYC passed holders |
-| `Stablecoin` | ERC20, AccessControl, Pausable | `mint(to, amount, ref)` by `MINTER_ROLE` with a reference that links the mint to the off chain purchase. `redeem(amount, ref)` burns the holder's own tokens. `freeze` and `unfreeze` by `COMPLIANCE_ROLE`; `_update` rejects transfers if the sender, the receiver or the caller is frozen. `wipeFrozenFunds` burns a frozen balance. `pause` halts all transfers. 6 decimals |
+| `Stablecoin` | ERC20, ERC2612 permit, AccessControl, Pausable | `mint(to, amount, ref)` by `MINTER_ROLE` with a reference that links the mint to the off chain purchase. `redeem(amount, ref)` burns the holder's own tokens. `freeze` and `unfreeze` by `COMPLIANCE_ROLE`; `_update` rejects transfers if the sender, the receiver or the caller is frozen. `wipeFrozenFunds` burns a frozen balance. `pause` halts all transfers. `attestReserve` publishes the fiat reserve, and `mint` cannot exceed it when enforcement is on. 6 decimals |
 | `LandMarketplace` | ERC1155Holder, AccessControl, ReentrancyGuard, Pausable | Offerings (firm sells from treasury), listings (investor sells), redemption windows (firm buys back). Units are escrowed in the marketplace when an offering or listing is created; the stablecoin budget is escrowed when a redemption window opens. A purchase pulls stablecoin with `transferFrom` and releases units in the same transaction. `pricePerUnit == 0` skips the payment leg, which is how Phase 1 free trading works on the same code path. A listing stops selling if its seller loses KYC, and `recoverListing` lets the firm move those units to the treasury |
 
 Design decisions:
@@ -86,7 +86,20 @@ Design decisions:
 * **Compliance in `_update`.** Placing the KYC check (land) and freeze check (stablecoin) in the single internal transfer hook covers every transfer path, including `safeBatchTransferFrom` and marketplace settlement. Nothing can route around it.
 * **Atomic DvP.** Both legs run in one transaction inside `nonReentrant`. If the buyer is frozen, has no allowance or the token is paused, the stablecoin leg reverts and the land leg is undone with it.
 * **Custom errors** (`AccountIsFrozen`, `NotVerified`, `InsufficientUnits` and others) are decoded by the backend into readable HTTP 400 messages.
-* **Roles, not owner.** Each power is a separate role: `ISSUER_ROLE` and `OPERATOR_ROLE` (firm), `MINTER_ROLE`, `COMPLIANCE_ROLE`, `PAUSER_ROLE` (issuer), `KYC_AGENT_ROLE` (platform).
+* **Roles, not owner.** Each power is a separate role: `ISSUER_ROLE` and `OPERATOR_ROLE` (firm), `MINTER_ROLE`, `COMPLIANCE_ROLE`, `PAUSER_ROLE`, `ATTESTOR_ROLE` (issuer), `KYC_AGENT_ROLE` (platform).
+
+### Proof of reserve
+
+A regulated stablecoin must show that every token is backed. The contract makes that claim public and can enforce it:
+
+| Function | Caller | Effect |
+|:-|:-|:-|
+| `attestReserve(amount, reportHash)` | `ATTESTOR_ROLE` | Stores the fiat reserve in token units, the hash of the reserve report and the block time, and emits `ReserveAttested` |
+| `setReserveEnforcement(enforced)` | `DEFAULT_ADMIN_ROLE` | Turns the limit on or off, and emits `ReserveEnforcementChanged` |
+| `mint` | `MINTER_ROLE` | Reverts with `ReserveExceeded(requestedSupply, availableReserve)` when enforcement is on and the new supply would pass the attested reserve |
+| `reserveStatus()` | Anyone | Returns supply, reserve, attestation time, enforcement flag and coverage in basis points |
+
+Enforcement is off by default, because Phase 2 asks for free issuance and those tokens have no fiat behind them. `RESERVE_ENFORCED=true` deploys the token with the limit already on. If the reserve falls below the supply, only new minting stops: holders can still transfer and redeem. Coverage is reported as 100% when no tokens exist.
 
 ## 5. Off chain design
 
@@ -365,7 +378,7 @@ Controls already in place: role separation between firm, issuer and platform key
 
 ## 9. Testing evidence
 
-**Contract tests** (`npm test`): 54 passing. They cover KYC gating, duplicate parcels, free and paid primary trades, secondary trades, redemption windows, freeze and wipe, pause, role checks, revoked sellers and reentrancy.
+**Contract tests** (`npm test`): 66 passing. They cover KYC gating, duplicate parcels, free and paid primary trades, secondary trades, redemption windows, freeze and wipe, pause, role checks, revoked sellers, reentrancy, proof of reserve and permit signatures.
 
 **Contract coverage** (`npm run coverage`): 100% of statements, branches, functions and lines in all four contracts.
 
@@ -379,7 +392,7 @@ Controls already in place: role separation between firm, issuer and platform key
 |:-|:-|
 | `IdentityRegistry` | 492,246 |
 | `LandToken` | 2,164,427 |
-| `Stablecoin` | 1,270,842 |
+| `Stablecoin` | 1,915,520 |
 | `LandMarketplace` | 2,053,255 |
 
 | Action | Minimum | Maximum | Average |
@@ -387,9 +400,10 @@ Controls already in place: role separation between firm, issuer and platform key
 | Issue a land asset | 261,055 | 333,653 | 309,454 |
 | `buyPrimary` | 111,384 | 156,385 | 145,071 |
 | `buyListing` | 87,870 | 121,420 | 105,025 |
-| Redeem land units | 96,947 | 129,028 | 112,988 |
-| Mint stablecoin | 71,484 | 105,672 | 90,107 |
-| Freeze an account | 47,590 | 47,602 | 47,592 |
+| Redeem land units | 96,947 | 129,182 | 113,065 |
+| Mint stablecoin | 56,615 | 110,062 | 92,716 |
+| Attest the reserve | 38,919 | 93,019 | 76,966 |
+| Freeze an account | 47,722 | 47,734 | 47,724 |
 
 **End to end simulation** (`npm run simulate`): 26 of 26 steps pass in both modes:
 

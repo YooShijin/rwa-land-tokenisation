@@ -146,7 +146,7 @@ npm run ledger
 
 | Command | What it proves |
 |:-|:-|
-| `npm test` | 54 contract tests: KYC gating, issuance, free and paid trades, redemption windows, freeze, wipe, pause, roles, revoked sellers, reentrancy |
+| `npm test` | 66 contract tests: KYC gating, issuance, free and paid trades, redemption windows, freeze, wipe, pause, roles, revoked sellers, reentrancy, proof of reserve, permit |
 | `npm run coverage` | Contract coverage, currently 100% of statements, branches, functions and lines |
 | `npm run gas` | Runs the contract tests and writes `contracts/gas-report.txt` |
 | `npm run test:backend` | 82 backend unit tests: money conversion, database driver, purchase and redemption sagas, access control, transaction queue |
@@ -183,6 +183,7 @@ Copy `.env.example` to `.env`. Every value has a local development default.
 | `ISSUER_ADMIN_USERNAME` / `ISSUER_ADMIN_PASSWORD` | `issuer.admin` / `issuer123` | Seeded issuer officer |
 | `FIRM_NAME` | `Horizon Land & Realty` | Display name |
 | `ALLOW_FREE_ISSUANCE` | `true` | Enables Phase 2 free wallet loading |
+| `RESERVE_ENFORCED` | `false` | Deploys the stablecoin with reserve enforcement on, so no mint can exceed the attested reserve |
 | `MAX_PURCHASE_AMOUNT` | `1000000` | Per request stablecoin purchase limit |
 | `STABLECOIN_NAME` / `STABLECOIN_SYMBOL` / `STABLECOIN_DECIMALS` | `Digital US Dollar` / `USDX` / `6` | Stablecoin metadata |
 
@@ -195,6 +196,7 @@ All passwords, secrets and the mnemonic in `.env.example` and `infra/docker-comp
 | Tokenise land | `LandToken.issueLandAsset`, `POST /api/assets` |
 | Phase 1 free primary and secondary | Offerings and listings with price 0, `settlement: FREE_TRANSFER` |
 | Stablecoin issue, purchase, redeem | `Stablecoin.mint` and `redeem`, issuer `POST /api/purchases` and `/api/redemptions` |
+| Proof of reserve | `Stablecoin.attestReserve`, `setReserveEnforcement`, `reserveStatus` |
 | Freeze and pause | `Stablecoin.freeze`, `wipeFrozenFunds`, `pause`, issuer `/api/compliance/*` |
 | Free wallet loading | `POST /api/wallet/stablecoin/buy` with `method: FREE` |
 | DvP primary and secondary | `LandMarketplace.buyPrimary` and `buyListing` |

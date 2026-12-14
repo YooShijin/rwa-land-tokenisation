@@ -21,4 +21,20 @@ async function approveMarket(token, owner, marketplace, amount) {
   await token.connect(owner).approve(await marketplace.getAddress(), amount);
 }
 
-module.exports = { usd, REF, fixture, approveMarket };
+async function signPermit(token, owner, spender, value, deadline, signer = owner) {
+  const { chainId } = await ethers.provider.getNetwork();
+  const domain = { name: await token.name(), version: "1", chainId, verifyingContract: await token.getAddress() };
+  const types = {
+    Permit: [
+      { name: "owner", type: "address" },
+      { name: "spender", type: "address" },
+      { name: "value", type: "uint256" },
+      { name: "nonce", type: "uint256" },
+      { name: "deadline", type: "uint256" },
+    ],
+  };
+  const message = { owner: owner.address, spender, value, nonce: await token.nonces(owner.address), deadline };
+  return ethers.Signature.from(await signer.signTypedData(domain, types, message));
+}
+
+module.exports = { usd, REF, fixture, approveMarket, signPermit };

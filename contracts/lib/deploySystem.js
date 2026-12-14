@@ -5,6 +5,7 @@ async function deploySystem(ethers, options = {}) {
     stablecoinName: options.stablecoinName || "Digital US Dollar",
     stablecoinSymbol: options.stablecoinSymbol || "USDX",
     stablecoinDecimals: options.stablecoinDecimals ?? 6,
+    reserveEnforced: options.reserveEnforced ?? false,
   };
   const [platform, firm, issuer] = await ethers.getSigners();
 
@@ -17,6 +18,7 @@ async function deploySystem(ethers, options = {}) {
     issuer
   );
   await stablecoin.waitForDeployment();
+  if (config.reserveEnforced) await (await stablecoin.setReserveEnforcement(true)).wait();
 
   const landToken = await ethers.deployContract(
     "LandToken",

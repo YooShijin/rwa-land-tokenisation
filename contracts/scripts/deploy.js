@@ -9,6 +9,7 @@ async function main() {
     stablecoinName: process.env.STABLECOIN_NAME,
     stablecoinSymbol: process.env.STABLECOIN_SYMBOL,
     stablecoinDecimals: process.env.STABLECOIN_DECIMALS ? Number(process.env.STABLECOIN_DECIMALS) : undefined,
+    reserveEnforced: ["1", "true", "yes", "on"].includes((process.env.RESERVE_ENFORCED || "").toLowerCase()),
   });
 
   const names = {

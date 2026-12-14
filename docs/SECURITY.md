@@ -6,7 +6,7 @@ This document records the static analysis results, the manual review findings an
 
 | Check | Command | Result |
 |:-|:-|:-|
-| Contract tests | `npm test` | 54 passing |
+| Contract tests | `npm test` | 66 passing |
 | Coverage | `npm run coverage` | 100% statements, branches, functions and lines |
 | Gas report | `npm run gas` | Written to `contracts/gas-report.txt` |
 | Slither 0.11.6 | Run `slither .` inside `contracts/` after `pip install slither-analyzer` | 0 findings |
@@ -45,5 +45,6 @@ ERC-1155 transfers call the receiver, so a buyer contract gets control in the mi
 | The firm controls recovered units | `recoverListing` moves units to the treasury, and returning value to the investor is an off chain legal step. An agent holds a similar forced transfer power under ERC-3643 |
 | Each admin role is a single key | Suitable for a local demo. Production should use a multisig and a timelock |
 | The issuer can freeze, wipe and pause | Required by the challenge for a regulated stablecoin. Every action emits an event |
+| The issuer attests its own reserve | The contract limits minting to the attested amount, but it cannot check the bank itself. `ATTESTOR_ROLE` is separate from minting, so production can give it to an independent auditor. The report hash and time are public, so an old or false report can be detected |
 | Units sent directly to the marketplace are stuck | The marketplace accepts ERC-1155 transfers that are not part of a listing. The platform never does this, and only a verified holder can lose their own units this way |
 | A new treasury needs setup | After `setTreasury`, the new treasury must be verified and must approve the marketplace before offerings work |

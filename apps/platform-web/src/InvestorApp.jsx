@@ -118,7 +118,7 @@ function Market({ portfolio: p, reload, symbol, user }) {
     windows.reload();
     reload();
   };
-  const settle = (r) => `${r.units} units · ${r.settlement === "DVP" ? `paid ${fmt.money(r.totalAmount, symbol)} DvP` : "free transfer"} · tx ${fmt.short(r.txHash, 8)}`;
+  const settle = (r) => `${r.settlementMode === "PERMIT_DVP" ? "Settled in one transaction · " : ""}${r.units} units · ${r.settlement === "DVP" ? `paid ${fmt.money(r.totalAmount, symbol)} DvP` : "free transfer"} · tx ${fmt.short(r.txHash, 8)}`;
 
   const buyPrimary = async (offering, units) => {
     if (await run("Units purchased from the firm", () => api.post(`/market/offerings/${offering.id}/buy`, { units }), settle)) refresh();

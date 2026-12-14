@@ -290,8 +290,10 @@ function Redemptions({ symbol, assets }) {
   const submit = async (event) => {
     event.preventDefault();
     const tokenId = Number(form.values.tokenId || assets[0]?.tokenId);
-    const result = await run("Redemption window opened", () =>
-      api.post("/market/redemptions", { tokenId, pricePerUnit: form.values.pricePerUnit, maxUnits: Number(form.values.maxUnits) })
+    const result = await run(
+      "Redemption window opened",
+      () => api.post("/market/redemptions", { tokenId, pricePerUnit: form.values.pricePerUnit, maxUnits: Number(form.values.maxUnits) }),
+      (r) => `${r.settlementMode === "PERMIT_DVP" ? "Settled in one transaction · " : ""}window #${r.windowId} · tx ${fmt.short(r.txHash, 8)}`
     );
     if (result) {
       windows.reload();

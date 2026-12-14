@@ -6,7 +6,7 @@ This document records the static analysis results, the manual review findings an
 
 | Check | Command | Result |
 |:-|:-|:-|
-| Contract tests | `npm test` | 66 passing |
+| Contract tests | `npm test` | 80 passing |
 | Coverage | `npm run coverage` | 100% statements, branches, functions and lines |
 | Gas report | `npm run gas` | Written to `contracts/gas-report.txt` |
 | Slither 0.11.6 | Run `slither .` inside `contracts/` after `pip install slither-analyzer` | 0 findings |
@@ -36,7 +36,11 @@ Static analysis does not understand the business rules, so these were found by r
 
 ## Reentrancy
 
-ERC-1155 transfers call the receiver, so a buyer contract gets control in the middle of a purchase. The marketplace updates its state before any transfer, and every function that moves value is `nonReentrant`. A test helper calls back into the marketplace from `onERC1155Received` against all ten of these functions, and every attempt fails with `ReentrancyGuardReentrantCall`.
+ERC-1155 transfers call the receiver, so a buyer contract gets control in the middle of a purchase. The marketplace updates its state before any transfer, and every function that moves value is `nonReentrant`. A test helper calls back into the marketplace from `onERC1155Received` against all thirteen of these functions, and every attempt fails with `ReentrancyGuardReentrantCall`.
+
+## Permit signatures
+
+The `WithPermit` functions ignore a failed `permit` call on purpose, because anyone can submit a visible signature first and make the second call fail. This is safe for two reasons: the payment is always pulled from `msg.sender`, so a signature can only pay for a trade that its owner sends, and `transferFrom` still requires the allowance. Tests cover expired, foreign, replayed and front run signatures, and a signature for the wrong amount.
 
 ## Accepted risks
 

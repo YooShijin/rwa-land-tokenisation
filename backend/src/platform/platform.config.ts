@@ -1,4 +1,4 @@
-import { env, envInt, repoPath } from "../libs/config/env";
+import { env, envBool, envInt, repoPath } from "../libs/config/env";
 
 export class PlatformConfig {
   readonly port = envInt("PLATFORM_PORT", 4000);
@@ -9,6 +9,7 @@ export class PlatformConfig {
   readonly firmKeyIndex = envInt("FIRM_KEY_INDEX", 1);
   readonly investorKeyOffset = envInt("INVESTOR_KEY_OFFSET", 100);
   readonly gasTopUpEth = env("GAS_TOP_UP_ETH", "1");
+  readonly usePermit = envBool("USE_PERMIT", true);
   readonly firmUsername = env("FIRM_ADMIN_USERNAME", "firm.admin");
   readonly firmPassword = env("FIRM_ADMIN_PASSWORD", "firm123");
   readonly firmName = env("FIRM_NAME", "Horizon Land & Realty");

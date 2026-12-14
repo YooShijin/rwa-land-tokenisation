@@ -7,6 +7,7 @@ if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
 
 const PLATFORM = process.env.PLATFORM_API || `http://localhost:${process.env.PLATFORM_PORT || 4000}/api`;
 const ISSUER = process.env.ISSUER_API || `http://localhost:${process.env.ISSUER_PORT || 4100}/api`;
+const USE_PERMIT = ["1", "true", "yes", "on"].includes((process.env.USE_PERMIT || "true").toLowerCase());
 const RUN = Date.now().toString(36).slice(-5);
 
 let step = 0;
@@ -62,6 +63,21 @@ async function expectFailure(promise, pattern) {
 
 const units = (portfolio, tokenId) => portfolio.holdings.find((holding) => holding.tokenId === tokenId)?.units ?? 0;
 const short = (hash) => `${hash.slice(0, 10)}...`;
+
+async function proveSettlement(receipt, tradeEvents, token) {
+  if (!USE_PERMIT) {
+    assert.equal(receipt.settlementMode, "APPROVE_DVP");
+    return `2 transactions: approval ${short(receipt.approvalTxHash)}, trade ${short(receipt.txHash)}`;
+  }
+  assert.equal(receipt.settlementMode, "PERMIT_DVP");
+  assert.equal(receipt.approvalTxHash, undefined);
+  const activity = await platform("GET", "/activity", { token });
+  const events = activity.filter((item) => item.txHash === receipt.txHash).map((item) => item.event);
+  for (const event of ["Approval", "Transfer", ...tradeEvents]) {
+    assert.ok(events.includes(event), `${event} is missing from transaction ${receipt.txHash}`);
+  }
+  return `1 transaction: permit and settlement in ${short(receipt.txHash)}`;
+}
 
 async function main() {
   console.log(`Simulation run ${RUN} against ${PLATFORM} and ${ISSUER}`);
@@ -165,7 +181,7 @@ async function main() {
     const alice = await platform("GET", "/portfolio", { token: ctx.alice });
     assert.equal(alice.wallet.stablecoin.balance, "30000.0");
     assert.equal(units(alice, ctx.tokenId), 55);
-    return `tx ${short(receipt.txHash)}`;
+    return proveSettlement(receipt, ["PrimaryTrade", "TransferSingle"], ctx.alice);
   });
   await check("Buying beyond the wallet balance is rejected before any delivery", async () =>
     expectFailure(platform("POST", `/market/offerings/${ctx.paidOffering}/buy`, { token: ctx.bob, body: { units: 31 } }), /Insufficient/)
@@ -180,12 +196,15 @@ async function main() {
     assert.equal(receipt.totalAmount, "6600.0");
     const alice = await platform("GET", "/portfolio", { token: ctx.alice });
     assert.equal(alice.wallet.stablecoin.balance, "36600.0");
+    return proveSettlement(receipt, ["SecondaryTrade", "TransferSingle"], ctx.bob);
   });
   await check("Firm opens a redemption window: buys back up to 10 units at 1,050 USDX", async () => {
-    ctx.window = (await platform("POST", "/market/redemptions", {
+    const opened = await platform("POST", "/market/redemptions", {
       token: ctx.firm,
       body: { tokenId: ctx.tokenId, pricePerUnit: "1050", maxUnits: 10 },
-    })).windowId;
+    });
+    ctx.window = opened.windowId;
+    return proveSettlement(opened, ["RedemptionOpened"], ctx.firm);
   });
   await check("Bob redeems 4 units back to the firm for 4,200 USDX (DvP)", async () => {
     const before = await platform("GET", "/portfolio", { token: ctx.bob });

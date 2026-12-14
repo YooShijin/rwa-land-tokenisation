@@ -349,15 +349,19 @@ describe("Revoked sellers", () => {
 });
 
 describe("Reentrancy", () => {
+  const SIGNATURE = [0, 27, ethers.ZeroHash, ethers.ZeroHash];
   const CALLS = [
     ["createOffering", [1, 1, 0]],
     ["closeOffering", [1]],
     ["buyPrimary", [1, 1]],
+    ["buyPrimaryWithPermit", [1, 1, ...SIGNATURE]],
     ["createListing", [1, 1, 0]],
     ["cancelListing", [1]],
     ["recoverListing", [1]],
     ["buyListing", [1, 1]],
+    ["buyListingWithPermit", [1, 1, ...SIGNATURE]],
     ["openRedemption", [1, 0, 1]],
+    ["openRedemptionWithPermit", [1, 0, 1, ...SIGNATURE]],
     ["redeem", [1, 1]],
     ["closeRedemption", [1]],
   ];

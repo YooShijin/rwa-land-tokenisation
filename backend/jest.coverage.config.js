@@ -8,6 +8,7 @@ module.exports = {
     "src/libs/database/memory.repository.ts",
     "src/libs/auth/auth.ts",
     "src/libs/blockchain/tx-queue.ts",
+    "src/platform/market/permit.ts",
     "src/issuer/purchases/purchases.service.ts",
     "src/issuer/redemptions/redemptions.service.ts",
     "src/issuer/reserve-attestation/reserve-report.ts",

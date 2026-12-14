@@ -78,7 +78,7 @@ The firm and the issuer are separate businesses, so they run as separate service
 | `IdentityRegistry` | AccessControl | `KYC_AGENT_ROLE` calls `verify(account, country)` and `revoke`. `isVerified` is read by the other contracts |
 | `LandToken` | ERC1155, AccessControl, Pausable | `issueLandAsset` mints all units of a new parcel to the firm treasury and records parcel id, valuation, area and metadata. A parcel can only be tokenised once (`ParcelAlreadyTokenised`). `_update` rejects any transfer to or from an address that is not verified, so land can only ever sit with KYC passed holders |
 | `Stablecoin` | ERC20, ERC2612 permit, AccessControl, Pausable | `mint(to, amount, ref)` by `MINTER_ROLE` with a reference that links the mint to the off chain purchase. `redeem(amount, ref)` burns the holder's own tokens. `freeze` and `unfreeze` by `COMPLIANCE_ROLE`; `_update` rejects transfers if the sender, the receiver or the caller is frozen. `wipeFrozenFunds` burns a frozen balance. `pause` halts all transfers. `attestReserve` publishes the fiat reserve, and `mint` cannot exceed it when enforcement is on. 6 decimals |
-| `LandMarketplace` | ERC1155Holder, AccessControl, ReentrancyGuard, Pausable | Offerings (firm sells from treasury), listings (investor sells), redemption windows (firm buys back). Units are escrowed in the marketplace when an offering or listing is created; the stablecoin budget is escrowed when a redemption window opens. A purchase pulls stablecoin with `transferFrom` and releases units in the same transaction. `pricePerUnit == 0` skips the payment leg, which is how Phase 1 free trading works on the same code path. A listing stops selling if its seller loses KYC, and `recoverListing` lets the firm move those units to the treasury |
+| `LandMarketplace` | ERC1155Holder, AccessControl, ReentrancyGuard, Pausable | Offerings (firm sells from treasury), listings (investor sells), redemption windows (firm buys back). Units are escrowed in the marketplace when an offering or listing is created; the stablecoin budget is escrowed when a redemption window opens. A purchase pulls stablecoin with `transferFrom` and releases units in the same transaction. The `WithPermit` functions also take the payment approval as a signature. `pricePerUnit == 0` skips the payment leg, which is how Phase 1 free trading works on the same code path. A listing stops selling if its seller loses KYC, and `recoverListing` lets the firm move those units to the treasury |
 
 Design decisions:
 
@@ -101,6 +101,41 @@ A regulated stablecoin must show that every token is backed. The contract makes 
 
 Enforcement is off by default, because Phase 2 asks for free issuance and those tokens have no fiat behind them. `RESERVE_ENFORCED=true` deploys the token with the limit already on. If the reserve falls below the supply, only new minting stops: holders can still transfer and redeem. Coverage is reported as 100% when no tokens exist. Section 5 describes how the issuer service keeps the attestation current.
 
+### One transaction DvP with EIP-2612
+
+With a plain ERC20 the buyer sends two transactions: `approve`, then the purchase. If the second one fails, an open allowance stays behind. `Stablecoin` supports EIP-2612, so the buyer signs a typed message instead, and the marketplace uses that signature in the purchase itself. `buyPrimaryWithPermit`, `buyListingWithPermit` and `openRedemptionWithPermit` run the same internal code as the original functions.
+
+```mermaid
+sequenceDiagram
+  participant W as Buyer wallet
+  participant P as Platform API
+  participant M as LandMarketplace
+  participant C as Stablecoin
+  participant L as LandToken
+  P->>C: read nonces(buyer)
+  P->>W: Permit(owner, spender, value, nonce, deadline)
+  W->>P: EIP-712 signature (v, r, s), no gas
+  P->>M: buyPrimaryWithPermit(offering, 20, deadline, v, r, s)
+  M->>C: permit(buyer, marketplace, 20000, deadline, v, r, s)
+  M->>C: transferFrom(buyer, treasury, 20000)
+  M->>L: safeTransferFrom(marketplace, buyer, 20 units)
+  Note over M,L: one transaction, every step or none
+```
+
+* **Exact amount.** The marketplace calculates the cost and asks for a permit of exactly that value. A signature for another amount, another wallet, another chain or a used nonce gives no allowance, and the trade reverts.
+* **Front running.** Anyone who sees the signature can submit it to the token first, which uses up the nonce. The marketplace calls `permit` inside `try/catch`, so the trade continues with the allowance that the early permit created. The transfer still fails if there is no allowance.
+* **Short lifetime.** The deadline is 20 minutes after the latest block. The signature is made inside the wallet's transaction queue, so two simultaneous purchases never share a nonce.
+* **Fallback.** `USE_PERMIT=false` brings back the separate approval, for a settlement token without EIP-2612. Receipts show the path in `settlementMode`: `PERMIT_DVP` or `APPROVE_DVP`.
+
+Gas for the same trade on both paths. A wallet's first permit costs more because it writes a new nonce:
+
+| Trade | Approve and trade | Permit | Saving |
+|:-|:-|:-|:-|
+| `buyPrimary`, first purchase | 185,700 | 172,938 | 7% |
+| `buyPrimary`, repeat purchase | 151,500 | 121,638 | 20% |
+| `buyListing`, first purchase | 167,819 | 155,188 | 8% |
+| `buyListing`, repeat purchase | 150,719 | 120,988 | 20% |
+
 ## 5. Off chain design
 
 ### Modules
@@ -110,7 +145,7 @@ Enforcement is off by default, because Phase 2 asks for free issuance and those 
 | Platform | users, investors | Registration, login (bcrypt, JWT), KYC approval |
 | Platform | custody | Derives each investor's wallet from the HD mnemonic, tops up gas |
 | Platform | assets | Tokenisation, metadata, cap table from indexed events |
-| Platform | market | Offerings, listings, redemption windows, approve then settle |
+| Platform | market | Offerings, listings, redemption windows, permit signing and settlement |
 | Platform | portfolio, banking | Balances, stablecoin buy and sell through the issuer, Fineract deposits and statements |
 | Platform | activity | Event feed filtered per wallet, firm overview volumes |
 | Issuer | customers | Links a wallet to a Fineract client and savings account |
@@ -147,7 +182,7 @@ Investor wallets are derived at `INVESTOR_KEY_OFFSET + n` from one mnemonic, so 
 * **KYC approval** checks `isVerified` first, so approving twice is harmless.
 * **Purchase saga.** Record `PENDING`, move fiat in Fineract (`FIAT_RECEIVED`), mint (`COMPLETED`). If the mint fails after the fiat moved, the issuer transfers the money back and marks the purchase `REVERSED`. The mint `ref` is derived from the purchase id, so any mint can be traced to its fiat leg.
 * **Redemption.** The investor burns first. The issuer reads the receipt, checks the `Redeemed` event, the holder and the amount, then pays out. `burnTxHash` is unique, so replaying the same burn returns the existing record instead of paying twice. Hashes are stored in lower case, so changing the letter case does not create a new record. A failed payout is kept as `PAYOUT_FAILED` and can be retried; a retry claims the record in one atomic update, so two concurrent retries pay once.
-* **Exact approvals.** Before each DvP trade the investor wallet approves the marketplace for exactly `units * price`, never an unlimited allowance.
+* **Exact approvals.** For each DvP trade the investor wallet signs a permit, or sends an approval when permits are off, for exactly `units * price`, never an unlimited allowance.
 
 ### Reserve attestation and reconciliation
 
@@ -248,8 +283,9 @@ sequenceDiagram
   participant T as Firm treasury
   X->>P: buy 20 units at 1000
   P->>C: balance check (friendly error)
-  P->>C: approve(marketplace, 20000)
-  P->>M: buyPrimary(offering, 20)
+  P->>P: sign permit for 20000 with the investor wallet
+  P->>M: buyPrimaryWithPermit(offering, 20, signature)
+  M->>C: permit(investor, marketplace, 20000)
   M->>C: transferFrom(investor, treasury, 20000)
   C->>T: 20000 USDX
   M->>X: 20 land units
@@ -269,8 +305,9 @@ sequenceDiagram
   S->>P: list 10 units at 1100
   P->>M: createListing (units escrowed)
   B->>P: buy 6 units
-  P->>C: approve(marketplace, 6600)
-  P->>M: buyListing(listing, 6)
+  P->>P: sign permit for 6600 with the buyer wallet
+  P->>M: buyListingWithPermit(listing, 6, signature)
+  M->>C: permit(buyer, marketplace, 6600)
   M->>C: transferFrom(buyer, seller, 6600)
   M->>B: 6 land units
   P->>B: DVP receipt
@@ -284,8 +321,8 @@ sequenceDiagram
   participant M as LandMarketplace
   participant C as Stablecoin
   participant X as Investor
-  A->>C: approve(marketplace, 10500)
-  A->>M: openRedemption(tokenId, 1050, 10)
+  A->>M: openRedemptionWithPermit(tokenId, 1050, 10, signature)
+  M->>C: permit(firm, marketplace, 10500)
   M->>C: escrow 10500 USDX
   X->>M: redeem(window, 4)
   M->>A: 4 land units to treasury
@@ -377,8 +414,8 @@ sequenceDiagram
 | 1 | Free secondary | Listing with price 0 | step 9 |
 | 2 | Stablecoin issue and purchase | `Stablecoin.mint`, issuer purchases | step 11 |
 | 2 | Free wallet loading | `method: FREE` | step 11 |
-| 2 | DvP primary | `buyPrimary` with price | step 13 |
-| 2 | DvP secondary | `buyListing` with price | step 15 |
+| 2 | DvP primary | `buyPrimaryWithPermit`, one transaction | step 13 |
+| 2 | DvP secondary | `buyListingWithPermit`, one transaction | step 15 |
 | 2 | DvP redemption | Redemption windows | steps 16 and 17 |
 | 2 | Freeze | `freeze`, `_update` check | steps 18 and 19 |
 | 2 | Redeem stablecoin | `Stablecoin.redeem` | step 20 |
@@ -404,11 +441,11 @@ Controls already in place: role separation between firm, issuer and platform key
 
 ## 9. Testing evidence
 
-**Contract tests** (`npm test`): 66 passing. They cover KYC gating, duplicate parcels, free and paid primary trades, secondary trades, redemption windows, freeze and wipe, pause, role checks, revoked sellers, reentrancy, proof of reserve and permit signatures.
+**Contract tests** (`npm test`): 80 passing. They cover KYC gating, duplicate parcels, free and paid primary trades, secondary trades, redemption windows, freeze and wipe, pause, role checks, revoked sellers, reentrancy, proof of reserve and permit settlement, including expired, foreign, replayed and front run signatures.
 
 **Contract coverage** (`npm run coverage`): 100% of statements, branches, functions and lines in all four contracts.
 
-**Backend tests** (`npm run test:backend`): 117 passing, with 99% line coverage of the money conversion, in memory database, purchase, redemption, reserve attestation, access control and transaction queue code.
+**Backend tests** (`npm run test:backend`): 125 passing, with 99% line coverage of the money conversion, in memory database, purchase, redemption, reserve attestation, permit signing, access control and transaction queue code.
 
 **Static analysis**: Slither reports 0 findings. Every earlier finding and its fix is listed in [SECURITY.md](SECURITY.md).
 
@@ -419,17 +456,19 @@ Controls already in place: role separation between firm, issuer and platform key
 | `IdentityRegistry` | 492,246 |
 | `LandToken` | 2,164,427 |
 | `Stablecoin` | 1,915,520 |
-| `LandMarketplace` | 2,053,255 |
+| `LandMarketplace` | 2,259,310 |
 
 | Action | Minimum | Maximum | Average |
 |:-|:-|:-|:-|
 | Issue a land asset | 261,055 | 333,653 | 309,454 |
-| `buyPrimary` | 111,384 | 156,385 | 145,071 |
-| `buyListing` | 87,870 | 121,420 | 105,025 |
+| `buyPrimary` | 111,743 | 156,785 | 145,342 |
+| `buyPrimaryWithPermit` | 107,783 | 172,938 | 160,399 |
+| `buyListing` | 88,225 | 121,804 | 105,399 |
+| `buyListingWithPermit` | 148,517 | 148,517 | 148,517 |
 | Redeem land units | 96,947 | 129,182 | 113,065 |
-| Mint stablecoin | 56,615 | 110,062 | 92,716 |
+| Mint stablecoin | 56,615 | 110,062 | 90,489 |
 | Attest the reserve | 38,919 | 93,019 | 76,966 |
-| Freeze an account | 47,722 | 47,734 | 47,724 |
+| Freeze an account | 47,722 | 47,734 | 47,725 |
 
 **End to end simulation** (`npm run simulate`): 29 steps. The Docker run below was recorded before the three proof of reserve steps were added:
 

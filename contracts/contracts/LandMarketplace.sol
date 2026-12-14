@@ -5,6 +5,7 @@ import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {IERC20Permit} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Permit.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {ERC1155Holder} from "@openzeppelin/contracts/token/ERC1155/utils/ERC1155Holder.sol";
 import {LandToken} from "./LandToken.sol";
@@ -38,6 +39,13 @@ contract LandMarketplace is AccessControl, ReentrancyGuard, Pausable, ERC1155Hol
         uint256 unitsRedeemed;
         uint256 escrowedFunds;
         bool active;
+    }
+
+    struct PermitSignature {
+        uint256 deadline;
+        uint8 v;
+        bytes32 r;
+        bytes32 s;
     }
 
     LandToken public immutable landToken;
@@ -141,6 +149,21 @@ contract LandMarketplace is AccessControl, ReentrancyGuard, Pausable, ERC1155Hol
     }
 
     function buyPrimary(uint256 offeringId, uint256 units) external nonReentrant whenNotPaused onlyVerified {
+        _buyPrimary(offeringId, units, _noPermit());
+    }
+
+    function buyPrimaryWithPermit(
+        uint256 offeringId,
+        uint256 units,
+        uint256 deadline,
+        uint8 v,
+        bytes32 r,
+        bytes32 s
+    ) external nonReentrant whenNotPaused onlyVerified {
+        _buyPrimary(offeringId, units, PermitSignature(deadline, v, r, s));
+    }
+
+    function _buyPrimary(uint256 offeringId, uint256 units, PermitSignature memory signature) private {
         Offering storage offering = _offerings[offeringId];
         if (!offering.active) revert InactiveOffering(offeringId);
         if (units == 0) revert ZeroAmount();
@@ -151,7 +174,7 @@ contract LandMarketplace is AccessControl, ReentrancyGuard, Pausable, ERC1155Hol
         offering.unitsSold += units;
 
         if (cost > 0) {
-            settlementToken.safeTransferFrom(msg.sender, landToken.treasury(), cost);
+            _collect(landToken.treasury(), cost, signature);
         }
         landToken.safeTransferFrom(address(this), msg.sender, offering.tokenId, units, "");
 
@@ -197,6 +220,21 @@ contract LandMarketplace is AccessControl, ReentrancyGuard, Pausable, ERC1155Hol
     }
 
     function buyListing(uint256 listingId, uint256 units) external nonReentrant whenNotPaused onlyVerified {
+        _buyListing(listingId, units, _noPermit());
+    }
+
+    function buyListingWithPermit(
+        uint256 listingId,
+        uint256 units,
+        uint256 deadline,
+        uint8 v,
+        bytes32 r,
+        bytes32 s
+    ) external nonReentrant whenNotPaused onlyVerified {
+        _buyListing(listingId, units, PermitSignature(deadline, v, r, s));
+    }
+
+    function _buyListing(uint256 listingId, uint256 units, PermitSignature memory signature) private {
         Listing storage listing = _listings[listingId];
         if (!listing.active) revert InactiveListing(listingId);
         if (listing.seller == msg.sender) revert SelfTrade();
@@ -211,7 +249,7 @@ contract LandMarketplace is AccessControl, ReentrancyGuard, Pausable, ERC1155Hol
         }
 
         if (cost > 0) {
-            settlementToken.safeTransferFrom(msg.sender, listing.seller, cost);
+            _collect(listing.seller, cost, signature);
         }
         landToken.safeTransferFrom(address(this), msg.sender, listing.tokenId, units, "");
 
@@ -225,12 +263,33 @@ contract LandMarketplace is AccessControl, ReentrancyGuard, Pausable, ERC1155Hol
         whenNotPaused
         returns (uint256 windowId)
     {
+        return _openRedemption(tokenId, pricePerUnit, maxUnits, _noPermit());
+    }
+
+    function openRedemptionWithPermit(
+        uint256 tokenId,
+        uint256 pricePerUnit,
+        uint256 maxUnits,
+        uint256 deadline,
+        uint8 v,
+        bytes32 r,
+        bytes32 s
+    ) external onlyRole(OPERATOR_ROLE) nonReentrant whenNotPaused returns (uint256 windowId) {
+        return _openRedemption(tokenId, pricePerUnit, maxUnits, PermitSignature(deadline, v, r, s));
+    }
+
+    function _openRedemption(
+        uint256 tokenId,
+        uint256 pricePerUnit,
+        uint256 maxUnits,
+        PermitSignature memory signature
+    ) private returns (uint256 windowId) {
         if (maxUnits == 0) revert ZeroAmount();
         uint256 funds = pricePerUnit * maxUnits;
         windowId = ++redemptionCount;
         _redemptions[windowId] = RedemptionWindow(tokenId, pricePerUnit, maxUnits, 0, funds, true);
         if (funds > 0) {
-            settlementToken.safeTransferFrom(msg.sender, address(this), funds);
+            _collect(address(this), funds, signature);
         }
         emit RedemptionOpened(windowId, tokenId, pricePerUnit, maxUnits);
     }
@@ -265,6 +324,19 @@ contract LandMarketplace is AccessControl, ReentrancyGuard, Pausable, ERC1155Hol
             settlementToken.safeTransfer(landToken.treasury(), refund);
         }
         emit RedemptionClosed(windowId, refund);
+    }
+
+    function _noPermit() private pure returns (PermitSignature memory) {
+        return PermitSignature(0, 0, 0, 0);
+    }
+
+    function _collect(address recipient, uint256 amount, PermitSignature memory signature) private {
+        if (signature.deadline != 0) {
+            try IERC20Permit(address(settlementToken)).permit(
+                msg.sender, address(this), amount, signature.deadline, signature.v, signature.r, signature.s
+            ) {} catch {}
+        }
+        settlementToken.safeTransferFrom(msg.sender, recipient, amount);
     }
 
     function getOffering(uint256 offeringId) external view returns (Offering memory) {

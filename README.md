@@ -1,5 +1,7 @@
 # RWA Land Tokenisation
 
+[![CI](https://github.com/YooShijin/rwa-land-tokenisation/actions/workflows/ci.yml/badge.svg)](https://github.com/YooShijin/rwa-land-tokenisation/actions/workflows/ci.yml)
+
 Real world asset tokenisation on Ethereum. A real estate firm tokenises land parcels into fractional units that investors buy from the firm (primary market) and from each other (secondary market). Payment uses a regulated stablecoin (USDX) that investors buy from a separate Stablecoin Issuer with fiat held in Apache Fineract. Every paid trade and every redemption settles delivery versus payment (DvP) in a single transaction.
 
 | Phase | What works |

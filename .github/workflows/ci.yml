@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts:
+    name: Contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Compile contracts
+        run: npm run compile
+      - name: Run contract tests
+        run: npm test
+
+  backend:
+    name: Backend and web apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Build backend and web apps
+        run: npm run build
+
+  e2e:
+    name: End to end simulation
+    needs: [contracts, backend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DB_DRIVER: memory
+      FINERACT_MODE: sim
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Compile contracts
+        run: npm run compile
+      - name: Build backend and web apps
+        run: npm run build
+      - name: Start the stack
+        run: npm run stack > stack.log 2>&1 &
+      - name: Wait for both services
+        run: |
+          deadline=$((SECONDS + 180))
+          for url in http://localhost:4000/api/health http://localhost:4100/api/health; do
+            until curl -sf "$url"; do
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "Timed out waiting for $url"
+                cat stack.log
+                exit 1
+              fi
+              sleep 2
+            done
+            echo " $url is up"
+          done
+      - name: Run the simulation
+        run: npm run simulate
+      - name: Upload the stack log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: stack-log
+          path: stack.log
+          if-no-files-found: ignore

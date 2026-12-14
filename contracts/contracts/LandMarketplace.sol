@@ -67,6 +67,9 @@ contract LandMarketplace is AccessControl, ReentrancyGuard, Pausable, ERC1155Hol
         uint256 indexed listingId, address indexed seller, uint256 indexed tokenId, uint256 units, uint256 pricePerUnit
     );
     event ListingCancelled(uint256 indexed listingId, uint256 unitsReturned);
+    event ListingRecovered(
+        uint256 indexed listingId, address indexed seller, address indexed treasury, uint256 tokenId, uint256 units
+    );
     event SecondaryTrade(
         uint256 indexed listingId,
         address indexed seller,
@@ -83,6 +86,7 @@ contract LandMarketplace is AccessControl, ReentrancyGuard, Pausable, ERC1155Hol
         uint256 indexed windowId, address indexed holder, uint256 indexed tokenId, uint256 units, uint256 totalPaid
     );
 
+    error ZeroAddress();
     error ZeroAmount();
     error NotVerified(address account);
     error InactiveOffering(uint256 offeringId);
@@ -91,8 +95,13 @@ contract LandMarketplace is AccessControl, ReentrancyGuard, Pausable, ERC1155Hol
     error InsufficientUnits(uint256 requested, uint256 available);
     error NotSeller(address caller);
     error SelfTrade();
+    error SellerStillVerified(address seller);
 
     constructor(LandToken landToken_, IERC20 settlementToken_, IdentityRegistry registry, address admin) {
+        if (
+            address(landToken_) == address(0) || address(settlementToken_) == address(0)
+                || address(registry) == address(0) || admin == address(0)
+        ) revert ZeroAddress();
         landToken = landToken_;
         settlementToken = settlementToken_;
         identityRegistry = registry;
@@ -108,6 +117,7 @@ contract LandMarketplace is AccessControl, ReentrancyGuard, Pausable, ERC1155Hol
     function createOffering(uint256 tokenId, uint256 units, uint256 pricePerUnit)
         external
         onlyRole(OPERATOR_ROLE)
+        nonReentrant
         whenNotPaused
         returns (uint256 offeringId)
     {
@@ -173,10 +183,24 @@ contract LandMarketplace is AccessControl, ReentrancyGuard, Pausable, ERC1155Hol
         emit ListingCancelled(listingId, remaining);
     }
 
+    function recoverListing(uint256 listingId) external onlyRole(OPERATOR_ROLE) nonReentrant {
+        Listing storage listing = _listings[listingId];
+        if (!listing.active) revert InactiveListing(listingId);
+        address seller = listing.seller;
+        if (identityRegistry.isVerified(seller)) revert SellerStillVerified(seller);
+        uint256 remaining = listing.unitsAvailable;
+        listing.active = false;
+        listing.unitsAvailable = 0;
+        address treasury = landToken.treasury();
+        landToken.safeTransferFrom(address(this), treasury, listing.tokenId, remaining, "");
+        emit ListingRecovered(listingId, seller, treasury, listing.tokenId, remaining);
+    }
+
     function buyListing(uint256 listingId, uint256 units) external nonReentrant whenNotPaused onlyVerified {
         Listing storage listing = _listings[listingId];
         if (!listing.active) revert InactiveListing(listingId);
         if (listing.seller == msg.sender) revert SelfTrade();
+        if (!identityRegistry.isVerified(listing.seller)) revert NotVerified(listing.seller);
         if (units == 0) revert ZeroAmount();
         if (units > listing.unitsAvailable) revert InsufficientUnits(units, listing.unitsAvailable);
 

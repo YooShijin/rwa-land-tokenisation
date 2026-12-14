@@ -17,6 +17,8 @@
     "compile": "npm run compile -w @rwa/contracts",
     "test": "npm run test -w @rwa/contracts",
     "test:backend": "npm run test -w @rwa/backend",
+    "coverage": "npm run coverage -w @rwa/contracts",
+    "gas": "npm run gas -w @rwa/contracts",
     "test:all": "npm run test && npm run test:backend",
     "chain": "npm run node -w @rwa/contracts",
     "deploy": "npm run deploy -w @rwa/contracts",

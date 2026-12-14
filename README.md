@@ -10,7 +10,7 @@ Real world asset tokenisation on Ethereum. A real estate firm tokenises land par
 | 2 | Stablecoin issue, purchase, redeem, freeze, wipe and pause; free wallet loading; DvP primary, DvP secondary and DvP redemption windows |
 | 3 | Fiat buy and sell of the stablecoin through Apache Fineract savings accounts, with a reconciled issuer reserve |
 
-The design report is in [docs/REPORT.md](docs/REPORT.md) ([PDF](docs/REPORT.pdf)).
+The design report is in [docs/REPORT.md](docs/REPORT.md) ([PDF](docs/REPORT.pdf)). Static analysis results and known risks are in [docs/SECURITY.md](docs/SECURITY.md).
 
 **Demo video:** [watch on Google Drive](https://drive.google.com/drive/folders/1bGYDsAfr6RuL1ZivExE-RHYgk6Y6y7zD) (also included as `rwa-land-token-demo-final.mp4` in the submission zip)
 
@@ -68,7 +68,7 @@ Two independent backends model two independent businesses. The platform (the lan
 | `tools/fineract-sim/` | Fineract compatible REST simulator for running without Docker |
 | `infra/` | Docker Compose for MongoDB, PostgreSQL and Apache Fineract |
 | `scripts/` | `stack.js` (start everything), `simulate.js` (end to end check), `load-cash.js`, `ledger.js` |
-| `docs/` | Design report |
+| `docs/` | Design report and security review |
 
 ## Prerequisites
 
@@ -146,7 +146,9 @@ npm run ledger
 
 | Command | What it proves |
 |:-|:-|
-| `npm test` | 16 contract tests: KYC gating, issuance, free and paid primary trades, secondary trades, redemption windows, freeze, wipe, pause, roles |
+| `npm test` | 54 contract tests: KYC gating, issuance, free and paid trades, redemption windows, freeze, wipe, pause, roles, revoked sellers, reentrancy |
+| `npm run coverage` | Contract coverage, currently 100% of statements, branches, functions and lines |
+| `npm run gas` | Runs the contract tests and writes `contracts/gas-report.txt` |
 | `npm run test:backend` | 82 backend unit tests: money conversion, database driver, purchase and redemption sagas, access control, transaction queue |
 | `npm run test:all` | Contract and backend tests together |
 | `npm run simulate` | 26 end to end API steps over all three phases against the running stack, with balance assertions on chain and in Fineract |

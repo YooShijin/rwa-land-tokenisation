@@ -85,7 +85,7 @@ contract LandToken is ERC1155Supply, AccessControl, Pausable {
     }
 
     function assetOf(uint256 tokenId) external view returns (LandAsset memory) {
-        if (_assets[tokenId].issuedAt == 0) revert UnknownAsset(tokenId);
+        if (tokenId == 0 || tokenId > assetCount) revert UnknownAsset(tokenId);
         return _assets[tokenId];
     }
 

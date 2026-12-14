@@ -20,6 +20,8 @@ export function describeEvent(event, context = {}) {
       return { title: "Secondary listing", text: `${who(a.seller)} listed ${fmt.int(a.units)} units of ${asset(a.tokenId)} at ${coin(a.pricePerUnit, symbol)}` };
     case "ListingCancelled":
       return { title: "Listing cancelled", text: `Listing #${a.listingId}, ${fmt.int(a.unitsReturned)} units returned` };
+    case "ListingRecovered":
+      return { title: "Listing recovered", text: `${fmt.int(a.units)} units of ${asset(a.tokenId)} from ${who(a.seller)} moved to treasury after KYC was revoked`, tone: "danger" };
     case "SecondaryTrade":
       return { title: "Secondary trade", text: `${who(a.buyer)} bought ${fmt.int(a.units)} units of ${asset(a.tokenId)} from ${who(a.seller)} for ${coin(a.totalPaid, symbol)}`, tone: "ok" };
     case "RedemptionOpened":

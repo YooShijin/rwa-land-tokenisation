@@ -78,7 +78,7 @@ The firm and the issuer are separate businesses, so they run as separate service
 | `IdentityRegistry` | AccessControl | `KYC_AGENT_ROLE` calls `verify(account, country)` and `revoke`. `isVerified` is read by the other contracts |
 | `LandToken` | ERC1155, AccessControl, Pausable | `issueLandAsset` mints all units of a new parcel to the firm treasury and records parcel id, valuation, area and metadata. A parcel can only be tokenised once (`ParcelAlreadyTokenised`). `_update` rejects any transfer to or from an address that is not verified, so land can only ever sit with KYC passed holders |
 | `Stablecoin` | ERC20, AccessControl, Pausable | `mint(to, amount, ref)` by `MINTER_ROLE` with a reference that links the mint to the off chain purchase. `redeem(amount, ref)` burns the holder's own tokens. `freeze` and `unfreeze` by `COMPLIANCE_ROLE`; `_update` rejects transfers if the sender, the receiver or the caller is frozen. `wipeFrozenFunds` burns a frozen balance. `pause` halts all transfers. 6 decimals |
-| `LandMarketplace` | ERC1155Holder, AccessControl, ReentrancyGuard, Pausable | Offerings (firm sells from treasury), listings (investor sells), redemption windows (firm buys back). Units are escrowed in the marketplace when an offering or listing is created; the stablecoin budget is escrowed when a redemption window opens. A purchase pulls stablecoin with `transferFrom` and releases units in the same transaction. `pricePerUnit == 0` skips the payment leg, which is how Phase 1 free trading works on the same code path |
+| `LandMarketplace` | ERC1155Holder, AccessControl, ReentrancyGuard, Pausable | Offerings (firm sells from treasury), listings (investor sells), redemption windows (firm buys back). Units are escrowed in the marketplace when an offering or listing is created; the stablecoin budget is escrowed when a redemption window opens. A purchase pulls stablecoin with `transferFrom` and releases units in the same transaction. `pricePerUnit == 0` skips the payment leg, which is how Phase 1 free trading works on the same code path. A listing stops selling if its seller loses KYC, and `recoverListing` lets the firm move those units to the treasury |
 
 Design decisions:
 
@@ -365,7 +365,31 @@ Controls already in place: role separation between firm, issuer and platform key
 
 ## 9. Testing evidence
 
-**Contract tests** (`npm test`): 16 passing. They cover KYC gating, duplicate parcels, free and paid primary trades, secondary trades, redemption windows, freeze and wipe, pause and role checks.
+**Contract tests** (`npm test`): 54 passing. They cover KYC gating, duplicate parcels, free and paid primary trades, secondary trades, redemption windows, freeze and wipe, pause, role checks, revoked sellers and reentrancy.
+
+**Contract coverage** (`npm run coverage`): 100% of statements, branches, functions and lines in all four contracts.
+
+**Backend tests** (`npm run test:backend`): 82 passing, with 99% line coverage of the money conversion, in memory database, purchase, redemption, access control and transaction queue code.
+
+**Static analysis**: Slither reports 0 findings. Every earlier finding and its fix is listed in [SECURITY.md](SECURITY.md).
+
+**Gas** (`npm run gas`, optimizer 200 runs, `viaIR`). The range covers free and paid trades and first time storage writes:
+
+| Contract | Deployment gas |
+|:-|:-|
+| `IdentityRegistry` | 492,246 |
+| `LandToken` | 2,164,427 |
+| `Stablecoin` | 1,270,842 |
+| `LandMarketplace` | 2,053,255 |
+
+| Action | Minimum | Maximum | Average |
+|:-|:-|:-|:-|
+| Issue a land asset | 261,055 | 333,653 | 309,454 |
+| `buyPrimary` | 111,384 | 156,385 | 145,071 |
+| `buyListing` | 87,870 | 121,420 | 105,025 |
+| Redeem land units | 96,947 | 129,028 | 112,988 |
+| Mint stablecoin | 71,484 | 105,672 | 90,107 |
+| Freeze an account | 47,590 | 47,602 | 47,592 |
 
 **End to end simulation** (`npm run simulate`): 26 of 26 steps pass in both modes:
 

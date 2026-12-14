@@ -26,8 +26,44 @@ jobs:
         run: npm ci
       - name: Compile contracts
         run: npm run compile
-      - name: Run contract tests
-        run: npm test
+      - name: Run contract tests with coverage
+        run: npm run coverage
+      - name: Run contract tests with the gas report
+        run: npm run gas
+      - name: Show the gas report
+        run: cat contracts/gas-report.txt
+
+  slither:
+    name: Slither static analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Compile contracts
+        run: npm run compile
+      - name: Run Slither
+        uses: crytic/slither-action@v0.4.2
+        with:
+          target: contracts
+          slither-config: contracts/slither.config.json
+          slither-version: 0.11.6
+          ignore-compile: true
+          sarif: slither.sarif
+          fail-on: medium
+      - name: Upload the SARIF result
+        if: success() || failure()
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: slither.sarif
 
   backend:
     name: Backend and web apps

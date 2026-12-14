@@ -1,5 +1,7 @@
 require("@nomicfoundation/hardhat-ethers");
 require("@nomicfoundation/hardhat-chai-matchers");
+require("hardhat-gas-reporter");
+require("solidity-coverage");
 const path = require("path");
 const { subtask } = require("hardhat/config");
 const { TASK_COMPILE_SOLIDITY_GET_SOLC_BUILD } = require("hardhat/builtin-tasks/task-names");
@@ -34,4 +36,10 @@ module.exports = {
   },
   paths: { root: path.resolve(__dirname) },
   mocha: { timeout: 60000 },
+  gasReporter: {
+    enabled: process.env.REPORT_GAS === "true",
+    outputFile: path.join(__dirname, "gas-report.txt"),
+    noColors: true,
+    excludeContracts: ["ReentrantTrader"],
+  },
 };
